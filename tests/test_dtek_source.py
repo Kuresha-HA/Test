@@ -52,6 +52,7 @@ is_valid_schedule_timestamp = dtek_source.is_valid_schedule_timestamp
 merge_schedule_payloads = dtek_source.merge_schedule_payloads
 normalize_dtek_slot_map = dtek_source.normalize_dtek_slot_map
 schedule_update_timestamp = dtek_source.schedule_update_timestamp
+classify_schedule_update = dtek_source.classify_schedule_update
 
 
 def _slots(default: str = "yes") -> dict[str, str]:
@@ -445,3 +446,12 @@ def test_schedule_freshness_requires_a_valid_dtek_source_timestamp() -> None:
     assert not is_valid_schedule_timestamp(None)
     assert not is_valid_schedule_timestamp("")
     assert not is_valid_schedule_timestamp("yesterday")
+
+
+
+def test_schedule_update_result_classification() -> None:
+    assert classify_schedule_update(None, "12.12.2026 15:31", False) == "initialized"
+    assert classify_schedule_update("12.12.2026 15:31", "12.12.2026 15:31", False) == "no_change"
+    assert classify_schedule_update("12.12.2026 15:31", "12.12.2026 18:03", False) == "updated"
+    assert classify_schedule_update("12.12.2026 15:31", "12.12.2026 15:31", True) == "updated"
+    assert classify_schedule_update("12.12.2026 15:31", None, False) == "unknown"
