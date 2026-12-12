@@ -95,7 +95,7 @@ def _extract_js_object(html: str, assignment_name: str) -> str | None:
         if in_string:
             if escaped:
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == quote:
                 in_string = False
