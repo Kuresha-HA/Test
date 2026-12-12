@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
+from datetime import datetime
 from typing import Any
 
 from .const import EVENT_DEFINITE, EVENT_NOT_PLANNED, EVENT_POSSIBLE
@@ -258,3 +259,22 @@ def dtek_half_hour_day_status(states: Sequence[str]) -> str:
     if len(states) != 48:
         return "WaitingForSchedule"
     return "ScheduleApplies" if any(state != "on" for state in states) else "NoOutages"
+
+
+
+def is_valid_schedule_timestamp(value: Any) -> bool:
+    """Return whether a DTEK fact/preset revision can be parsed unambiguously."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    value = value.strip()
+    for fmt in ("%d.%m.%Y %H:%M", "%H:%M %d.%m.%Y"):
+        try:
+            datetime.strptime(value, fmt)
+            return True
+        except ValueError:
+            continue
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return True
+    except ValueError:
+        return False
