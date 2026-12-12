@@ -86,7 +86,7 @@ def test_page_schedule_parser_reads_fact_and_preset_objects() -> None:
             "GPV1.1": {"1": "no", "2": "first", "3": "yes"}
           }
         },
-        "note": "a closing brace } and escaped quote \\" remain inside this string"
+        "note": "a closing brace } and escaped quote \" remain inside this string"
       };
       DisconSchedule.preset = {
         "updateFact": "12.12.2026 15:31",
