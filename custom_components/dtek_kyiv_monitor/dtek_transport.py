@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import copy
 import logging
 import random
 import re
@@ -75,6 +76,58 @@ def _looks_like_real_page(html: str) -> bool:
     return "DisconSchedule" in html or _csrf_from_html(html) is not None
 
 
+def _extract_js_object(html: str, assignment_name: str) -> str | None:
+    """Extract a JSON object assigned to a JavaScript dotted property."""
+    assignment_index = html.find(assignment_name)
+    if assignment_index < 0:
+        return None
+    start = html.find("{", assignment_index)
+    if start < 0:
+        return None
+
+    depth = 0
+    in_string = False
+    quote = ""
+    escaped = False
+    for index in range(start, len(html)):
+        char = html[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\\\":
+                escaped = True
+            elif char == quote:
+                in_string = False
+            continue
+        if char in ("'", '"'):
+            in_string = True
+            quote = char
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return html[start : index + 1]
+    return None
+
+
+def _parse_schedule_from_html(html: str) -> dict[str, Any] | None:
+    """Read DTEK's own fact/preset payload embedded in DisconSchedule."""
+    result: dict[str, Any] = {}
+    for name in _SCHEDULE_PARTS:
+        raw = _extract_js_object(html, f"DisconSchedule.{name}")
+        if raw is None:
+            continue
+        try:
+            payload = json.loads(raw)
+        except (json.JSONDecodeError, ValueError) as err:
+            _LOGGER.warning("Could not parse DisconSchedule.%s from HTML: %s", name, err)
+            continue
+        if isinstance(payload, dict):
+            result[name] = payload
+    return result or None
+
+
 def _is_protection_page(html: str) -> bool:
     """Detect a WAF interstitial without misclassifying the real DTEK page."""
     # DTEK Monitor checks for real-page markers before generic WAF strings.
@@ -123,6 +176,8 @@ class DtekKyivClient:
         self._browser_target_index = 0
         self._streets: list[StreetSuggestion] | None = None
         self._home_cache: dict[str, HomeNumResponse] = {}
+        self._schedule_data: dict[str, Any] | None = None
+        self._schedule_dirty = False
 
     @property
     def impersonate_target(self) -> str:
@@ -173,6 +228,8 @@ class DtekKyivClient:
             await self._session.close()
             self._session = None
         self._csrf = None
+        self._schedule_data = None
+        self._schedule_dirty = False
 
     async def _refresh_page_session(self) -> None:
         """Load DTEK's shutdowns page, retaining WAF cookies between retries."""
@@ -217,6 +274,18 @@ class DtekKyivClient:
                 token = _csrf_from_html(last_text)
                 if token:
                     self._csrf = token
+                    schedule = _parse_schedule_from_html(last_text)
+                    if schedule:
+                        self._schedule_data = schedule
+                        self._schedule_dirty = True
+                        _LOGGER.debug(
+                            "Parsed DTEK page schedule blocks: %s",
+                            ", ".join(sorted(schedule)),
+                        )
+                    else:
+                        _LOGGER.debug(
+                            "DTEK page has a valid session but no embedded DisconSchedule blocks"
+                        )
                     return
 
                 # Some Yii2 builds expose the token only through the signed cookie.
@@ -256,7 +325,13 @@ class DtekKyivClient:
             f"(HTTP response body length: {len(last_text)})"
         )
 
-    async def _post(self, form: dict[str, str], *, retry_auth: bool = True) -> dict[str, Any]:
+    async def _post(
+        self,
+        form: dict[str, str],
+        *,
+        retry_auth: bool = True,
+        require_result: bool = True,
+    ) -> dict[str, Any]:
         session = await self._get_session()
         if not self._csrf:
             await self._refresh_page_session()
@@ -293,7 +368,11 @@ class DtekKyivClient:
             self._csrf = None
             if retry_auth:
                 await self._refresh_page_session()
-                return await self._post(form, retry_auth=False)
+                return await self._post(
+                    form,
+                    retry_auth=False,
+                    require_result=require_result,
+                )
             raise DtekTransportError(
                 "DTEK AJAX endpoint continues to return an anti-bot challenge"
             )
@@ -301,7 +380,11 @@ class DtekKyivClient:
         if response.status_code == 400 and retry_auth:
             self._csrf = None
             await self._refresh_page_session()
-            return await self._post(form, retry_auth=False)
+            return await self._post(
+                form,
+                retry_auth=False,
+                require_result=require_result,
+            )
         if response.status_code == 429:
             raise DtekTransportError(
                 "DTEK rate-limited the request (HTTP 429); wait before retrying"
@@ -316,8 +399,10 @@ class DtekKyivClient:
             raise DtekTransportError(
                 f"DTEK AJAX returned non-JSON content (HTTP {response.status_code}, {len(body)} bytes)"
             ) from err
-        if not isinstance(payload, dict) or payload.get("result") is False:
-            raise DtekTransportError("DTEK AJAX returned an invalid or unsuccessful payload")
+        if not isinstance(payload, dict):
+            raise DtekTransportError("DTEK AJAX returned a non-object payload")
+        if require_result and payload.get("result") is not True:
+            raise DtekTransportError("DTEK AJAX returned an unsuccessful payload")
         return payload
 
     async def get_streets(self) -> list[StreetSuggestion]:
@@ -357,3 +442,75 @@ class DtekKyivClient:
                     f"DTEK returned an invalid house/schedule payload: {err}"
                 ) from err
         return self._home_cache[cache_key]
+
+
+    @staticmethod
+    def _build_home_form(
+        city: str,
+        street: str,
+        house_number: str,
+        update_fact: str,
+    ) -> dict[str, str]:
+        """Build the same named fields sent by DTEK's own address selector."""
+        values = (
+            ("city", city),
+            ("street", street),
+            ("house_num", house_number),
+            ("updateFact", update_fact),
+        )
+        form = {"method": "getHomeNum"}
+        for index, (name, value) in enumerate(values):
+            form[f"data[{index}][name]"] = name
+            form[f"data[{index}][value]"] = value
+        return form
+
+    async def get_home_status(
+        self,
+        city: str,
+        street: str,
+        house_number: str,
+        *,
+        update_fact: str = "",
+    ) -> dict[str, Any]:
+        """Fetch the status record for one exact house, as the website does."""
+        return await self._post(
+            self._build_home_form(city, street, house_number, update_fact)
+        )
+
+    def get_schedule_data(self) -> dict[str, Any] | None:
+        """Return the current schedule blocks parsed from the official page."""
+        return copy.deepcopy(self._schedule_data)
+
+    def consume_schedule_update(self) -> dict[str, Any] | None:
+        """Return page schedule data once after a page/session refresh."""
+        if not self._schedule_dirty or not self._schedule_data:
+            return None
+        self._schedule_dirty = False
+        return copy.deepcopy(self._schedule_data)
+
+    async def check_update(self, timestamp: str) -> dict[str, Any] | None:
+        """Ask DTEK whether fact/preset changed after the supplied source timestamp."""
+        result = await self._post(
+            {"method": "checkDisconUpdate", "update": timestamp},
+            require_result=False,
+        )
+        if result.get("result") is False:
+            return None
+        if result.get("result") is not True or not any(
+            key in result for key in _SCHEDULE_PARTS
+        ):
+            raise DtekTransportError(
+                "DTEK returned a malformed checkDisconUpdate response"
+            )
+
+        update_data = {
+            key: copy.deepcopy(result[key])
+            for key in _SCHEDULE_PARTS
+            if key in result
+        }
+        if update_data:
+            if self._schedule_data is None:
+                self._schedule_data = {}
+            self._schedule_data.update(copy.deepcopy(update_data))
+            self._schedule_dirty = True
+        return update_data or None
