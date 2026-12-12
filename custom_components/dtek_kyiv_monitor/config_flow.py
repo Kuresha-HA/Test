@@ -25,6 +25,9 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
 )
 
@@ -89,6 +92,8 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         self._house = ""
         self._line_ids: list[str] = []
         self._title = ""
+        self._street_candidates: list[str] = []
+        self._house_response: HomeNumResponse | None = None
 
     @staticmethod
     @callback
@@ -118,68 +123,155 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         self,
         user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
-        """Ask for the street and building number, then validate against DTEK."""
+        """Search DTEK's official Kyiv street directory."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            street_query = str(user_input["street"]).strip()
-            house_query = str(user_input["house"]).strip()
-            if not street_query or not house_query:
-                errors["base"] = "invalid_address"
+            query = str(user_input["street_query"]).strip()
+            if not query:
+                errors["base"] = "street_not_found"
             else:
                 try:
                     client = self._client()
                     streets = await client.get_streets()
-                    street_names = [item.name for item in streets]
-                    exact = [
+                    names = sorted(
+                        {item.name for item in streets},
+                        key=str.casefold,
+                    )
+                    normalized_query = _normal_text(query)
+                    self._street_candidates = [
                         name
-                        for name in street_names
-                        if _normal_text(name) == _normal_text(street_query)
+                        for name in names
+                        if normalized_query in _normal_text(name)
                     ]
-                    if len(exact) == 1:
-                        canonical_street = exact[0]
-                    elif len(exact) > 1:
-                        errors["base"] = "street_ambiguous"
-                        canonical_street = ""
+                    if not self._street_candidates:
+                        errors["base"] = "street_not_found"
+                    elif len(self._street_candidates) == 1:
+                        self._street = self._street_candidates[0]
+                        self._house_response = await client.get_home_num(
+                            "", self._street
+                        )
+                        return await self.async_step_house()
                     else:
-                        partial = [
-                            name
-                            for name in street_names
-                            if _normal_text(street_query) in _normal_text(name)
-                        ]
-                        if len(partial) == 1:
-                            canonical_street = partial[0]
-                        elif len(partial) > 1:
-                            errors["base"] = "street_ambiguous"
-                            canonical_street = ""
-                        else:
-                            errors["base"] = "street_not_found"
-                            canonical_street = ""
-
-                    if canonical_street:
-                        response = await client.get_home_num("", canonical_street)
-                        house = _find_house(response, house_query)
-                        if not house.group_ids:
-                            errors["base"] = "house_not_scheduled"
-                        else:
-                            self._street = canonical_street
-                            self._house = house.house_number
-                            self._line_ids = list(house.group_ids)
-                            default_title = f"{self._street}, {self._house}"
-                            self._title = default_title
-                            return await self.async_step_confirm()
-                except ValueError as err:
-                    errors["base"] = str(err)
+                        return await self.async_step_select_street()
                 except DtekClientError as err:
-                    _LOGGER.warning("DTEK address validation failed: %s", err)
+                    _LOGGER.warning("DTEK street directory lookup failed: %s", err)
                     errors["base"] = "cannot_connect"
 
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Required("street", default=self._street): TextSelector(),
-                    vol.Required("house", default=self._house): TextSelector(),
+                    vol.Required(
+                        "street_query",
+                        default=self._street,
+                    ): TextSelector(),
                 }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_select_street(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Choose the canonical street from DTEK's matching directory entries."""
+        if user_input is not None:
+            self._street = str(user_input["street"])
+            try:
+                self._house_response = await self._client().get_home_num(
+                    "", self._street
+                )
+                return await self.async_step_house()
+            except DtekClientError as err:
+                _LOGGER.warning(
+                    "DTEK house directory lookup failed for %s: %s",
+                    self._street,
+                    err,
+                )
+                return self.async_show_form(
+                    step_id="select_street",
+                    data_schema=vol.Schema(
+                        {
+                            vol.Required("street"): SelectSelector(
+                                SelectSelectorConfig(
+                                    options=self._street_candidates,
+                                    mode=SelectSelectorMode.DROPDOWN,
+                                )
+                            )
+                        }
+                    ),
+                    errors={"base": "cannot_connect"},
+                )
+
+        return self.async_show_form(
+            step_id="select_street",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("street"): SelectSelector(
+                        SelectSelectorConfig(
+                            options=self._street_candidates,
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_house(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Choose a house number from the DTEK directory for the selected street."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                if self._house_response is None:
+                    self._house_response = await self._client().get_home_num(
+                        "", self._street
+                    )
+                house = _find_house(self._house_response, str(user_input["house"]))
+                if not house.group_ids:
+                    errors["base"] = "house_not_scheduled"
+                else:
+                    self._house = house.house_number
+                    self._line_ids = list(house.group_ids)
+                    self._title = f"{self._street}, {self._house}"
+                    return await self.async_step_confirm()
+            except ValueError as err:
+                errors["base"] = str(err)
+            except DtekClientError as err:
+                _LOGGER.warning("DTEK house selection failed: %s", err)
+                errors["base"] = "cannot_connect"
+
+        houses = self._house_response.houses if self._house_response else {}
+        house_options = [
+            {
+                "label": (
+                    f"{number} — {', '.join(entry.group_ids)}"
+                    if entry.group_ids
+                    else f"{number} — без призначеної лінії"
+                ),
+                "value": number,
+            }
+            for number, entry in sorted(
+                houses.items(),
+                key=lambda item: normalize_house_key(item[0]),
+            )
+        ]
+        house_selector = (
+            SelectSelector(
+                SelectSelectorConfig(
+                    options=house_options,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+            if house_options
+            else TextSelector()
+        )
+        return self.async_show_form(
+            step_id="house",
+            data_schema=vol.Schema(
+                {vol.Required("house"): house_selector}
             ),
             errors=errors,
             description_placeholders={"street": self._street},
