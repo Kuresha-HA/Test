@@ -157,8 +157,9 @@ SENSORS: tuple[YasnoMonitorSensorDescription, ...] = (
     YasnoMonitorSensorDescription(
         key="group",
         translation_key="group",
-        icon="mdi:home-lightning-bolt-outline",
-        value_fn=lambda c, s: ", ".join(c.house_group_ids) if c.house_group_ids else c.group,
+        icon="mdi:map-marker-check-outline",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda c, s: tr(c.lang, "address_schedule_source"),
         attrs_fn=_group_attrs,
         uses_coordinator_directly=True,
     ),
