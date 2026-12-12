@@ -3,6 +3,7 @@
   "name": "DTEK Kyiv Monitor",
   "codeowners": ["@Kuresha-HA"],
   "config_flow": true,
+  "categories": ["local_services"],
   "documentation": "https://github.com/Kuresha-HA/Test",
   "integration_type": "service",
   "iot_class": "cloud_polling",
