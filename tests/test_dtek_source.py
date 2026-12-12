@@ -1,4 +1,4 @@
-"""Unit tests for DTEK slot conversion and multi-line consensus."""
+"""Unit tests for DTEK hourly-slot conversion and multi-line consensus."""
 
 from __future__ import annotations
 
@@ -14,8 +14,7 @@ PACKAGE_DIR = (
 )
 _PACKAGE_NAME = "_dtek_kyiv_monitor_test_package"
 
-# Load the two pure helper modules without importing the Home Assistant
-# integration package or requiring Home Assistant as a test dependency.
+# Load the pure helper modules without importing Home Assistant.
 _test_package = types.ModuleType(_PACKAGE_NAME)
 _test_package.__path__ = [str(PACKAGE_DIR)]
 sys.modules[_PACKAGE_NAME] = _test_package
@@ -43,17 +42,24 @@ normalize_dtek_slot_map = dtek_source.normalize_dtek_slot_map
 
 
 def _slots(default: str = "yes") -> dict[str, str]:
-    return {str(index): default for index in range(1, 49)}
+    """DTEK returns 24 hourly cells, not 48 half-hour cells."""
+    return {str(index): default for index in range(1, 25)}
 
 
-def test_normalize_requires_all_48_slots() -> None:
+def test_normalize_requires_all_24_hourly_cells() -> None:
     raw = _slots()
     assert normalize_dtek_slot_map(raw) == raw
-    del raw["48"]
+    del raw["24"]
     assert normalize_dtek_slot_map(raw) is None
 
 
-def test_slot_status_conversion() -> None:
+def test_normalize_rejects_unknown_status_values() -> None:
+    raw = _slots()
+    raw["7"] = "unexpected"
+    assert normalize_dtek_slot_map(raw) is None
+
+
+def test_all_seven_dtek_statuses_map_to_correct_minute_ranges() -> None:
     raw = _slots()
     raw.update(
         {
@@ -63,25 +69,31 @@ def test_slot_status_conversion() -> None:
             "4": "maybe",
             "5": "mfirst",
             "6": "msecond",
+            "7": "yes",
         }
     )
     normalized = normalize_dtek_slot_map(raw)
     assert normalized is not None
 
     converted = dtek_slots_to_schedule_slots(normalized)
-    assert [slot["type"] for slot in converted[:6]] == [
-        "Definite",
-        "Definite",
-        "Definite",
-        "Possible",
-        "Possible",
-        "Possible",
+    assert converted[:7] == [
+        {"start": 0, "end": 60, "type": "Definite"},
+        {"start": 60, "end": 90, "type": "Definite"},
+        {"start": 150, "end": 180, "type": "Definite"},
+        {"start": 180, "end": 240, "type": "Possible"},
+        {"start": 240, "end": 270, "type": "Possible"},
+        {"start": 330, "end": 360, "type": "Possible"},
+        {"start": 360, "end": 420, "type": "NotPlanned"},
     ]
-    assert converted[6]["type"] == "NotPlanned"
-    assert len(converted) == 48
+    assert len(converted) == 24
+    assert converted[-1] == {
+        "start": 1380,
+        "end": 1440,
+        "type": "NotPlanned",
+    }
 
 
-def test_consensus_accepts_identical_complete_lines() -> None:
+def test_consensus_accepts_identical_complete_24_cell_lines() -> None:
     first = _slots()
     second = _slots()
     schedule, reason = consensus_slot_map([first, second])
