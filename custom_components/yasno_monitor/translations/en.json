@@ -1,0 +1,225 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Select Region",
+        "description": "Choose your region to connect to the Yasno API.",
+        "data": {
+          "region_id": "Region"
+        }
+      },
+      "provider": {
+        "title": "Select Provider",
+        "description": "Choose your electricity distribution operator (DSO).",
+        "data": {
+          "provider_id": "Provider"
+        }
+      },
+      "mode": {
+        "title": "Tracking Mode",
+        "description": "Address mode automatically re-resolves Yasno IDs and updates your queue if DTEK reassigns your building.",
+        "data": {
+          "mode": "Mode"
+        }
+      },
+      "city_search": {
+        "title": "Search Settlement",
+        "description": "Enter part of your city or village name.",
+        "data": {
+          "city_query": "Settlement name"
+        }
+      },
+      "city_select": {
+        "title": "Select Settlement",
+        "description": "Pick your settlement from the search results.",
+        "data": {
+          "city_id": "Settlement"
+        }
+      },
+      "street_search": {
+        "title": "Search Street",
+        "description": "Enter part of your street name in Ukrainian (e.g. Григоренка).",
+        "data": {
+          "street_query": "Street name"
+        }
+      },
+      "street_select": {
+        "title": "Select Street",
+        "description": "Choose your exact street.",
+        "data": {
+          "street_id": "Street"
+        }
+      },
+      "house_search": {
+        "title": "Search House Number",
+        "description": "Enter your building number on {street} (e.g. 16).",
+        "data": {
+          "house_query": "House number"
+        }
+      },
+      "house_select": {
+        "title": "Select House",
+        "description": "Pick your exact house number on {street}.",
+        "data": {
+          "house_id": "House"
+        }
+      },
+      "confirm": {
+        "title": "Confirm Address & Queue",
+        "description": "Address: {address}\nProvider: {provider}\nResolved queue: {group}",
+        "data": {
+          "title": "Integration name"
+        }
+      },
+      "group": {
+        "title": "Select Queue",
+        "description": "Choose your outage queue manually.",
+        "data": {
+          "group": "Queue",
+          "title": "Integration name"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to Yasno API. Check your internet connection.",
+      "city_not_found": "No matching settlement found. Try another query.",
+      "street_not_found": "No matching street found. Try a shorter fragment in Ukrainian.",
+      "house_not_found": "No matching house number found on this street.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "cannot_connect": "Could not connect to Yasno API.",
+      "no_groups": "No queues found for the selected provider.",
+      "already_configured": "This address or queue is already configured.",
+      "reconfigure_successful": "Configuration updated cleanly without breaking entity IDs."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "address": "By address (recommended — auto-heals IDs and queue)",
+        "group": "By queue number (e.g. 46.1)"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Yasno Monitor Options",
+        "data": {
+          "scan_interval": "Schedule polling interval (minutes)",
+          "address_check_interval": "Address & queue verification interval (hours)",
+          "preserve_schedule_on_emergency": "Preserve last schedule during emergency shutdowns",
+          "notify_group_change": "Create Home Assistant notification when queue changes"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "electricity": {
+        "name": "Scheduled electricity state",
+        "state": {
+          "normal": "Power ON (Scheduled)",
+          "outage": "Outage (Scheduled)",
+          "emergency": "Emergency shutdowns",
+          "no_outages": "No outages",
+          "unknown": "Unknown"
+        }
+      },
+      "group": {
+        "name": "Power queue"
+      },
+      "next_planned_outage": {
+        "name": "Next planned outage"
+      },
+      "next_connectivity": {
+        "name": "Expected restoration"
+      },
+      "next_probable_outage": {
+        "name": "Next probable outage (grey zone)"
+      },
+      "minutes_to_outage": {
+        "name": "Minutes to outage"
+      },
+      "minutes_to_connectivity": {
+        "name": "Minutes to restoration"
+      },
+      "status_today": {
+        "name": "Schedule status today",
+        "state": {
+          "schedule_applies": "Schedule applies",
+          "no_outages": "No outages",
+          "waiting_for_schedule": "Waiting for schedule",
+          "emergency_shutdowns": "Emergency shutdowns",
+          "unknown": "Unknown"
+        }
+      },
+      "status_tomorrow": {
+        "name": "Schedule status tomorrow",
+        "state": {
+          "schedule_applies": "Schedule applies",
+          "no_outages": "No outages",
+          "waiting_for_schedule": "Waiting for schedule",
+          "emergency_shutdowns": "Emergency shutdowns",
+          "unknown": "Unknown"
+        }
+      },
+      "schedule_today": {
+        "name": "Outage schedule today"
+      },
+      "schedule_tomorrow": {
+        "name": "Outage schedule tomorrow"
+      },
+      "total_outage_today": {
+        "name": "Outage duration today"
+      },
+      "total_outage_tomorrow": {
+        "name": "Outage duration tomorrow"
+      },
+      "schedule_updated_on": {
+        "name": "Last schedule update"
+      },
+      "connection": {
+        "name": "Yasno API connection",
+        "state": {
+          "ok": "OK",
+          "degraded": "Degraded (using cache)",
+          "error": "Error (using cache)"
+        }
+      }
+    },
+    "binary_sensor": {
+      "power_scheduled": {
+        "name": "Scheduled power available"
+      },
+      "emergency_outages": {
+        "name": "Emergency outages"
+      }
+    },
+    "calendar": {
+      "planned_outages": {
+        "name": "Planned outages calendar"
+      },
+      "probable_outages": {
+        "name": "Probable outages calendar (grey zone)"
+      }
+    },
+    "button": {
+      "refresh_schedule": {
+        "name": "Refresh schedule now"
+      },
+      "recheck_address": {
+        "name": "Recheck address & queue"
+      }
+    },
+    "image": {
+      "schedule_today_image": {
+        "name": "Schedule image today"
+      },
+      "schedule_tomorrow_image": {
+        "name": "Schedule image tomorrow"
+      }
+    }
+  }
+}
