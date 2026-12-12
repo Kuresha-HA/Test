@@ -451,10 +451,12 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
             self._planned_raw = self._build_fact_payload(response, now_ua)
             self._probable_raw = self._build_probable_payload(response)
             if any(
-                isinstance(day, dict) and day.get("slots")
+                isinstance(day, dict)
+                and day.get("status") in {"ScheduleApplies", "NoOutages"}
                 for day in self._planned_raw.values()
-                if isinstance(self._planned_raw, dict)
             ):
+                # An explicit all-clear day is a valid schedule too; it must
+                # replace an older outage snapshot used during emergencies.
                 self._last_good_group_data = self._planned_raw
             self._last_probable_fetch = now_utc
             self._force_address_check = False
