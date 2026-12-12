@@ -43,8 +43,11 @@ schedule = _load_module("schedule")
 dtek_source = _load_module("dtek_source")
 
 build_published_house_payload = dtek_source.build_published_house_payload
+combine_dtek_slot_maps = dtek_source.combine_dtek_slot_maps
 consensus_slot_map = dtek_source.consensus_slot_map
 dtek_slots_to_schedule_slots = dtek_source.dtek_slots_to_schedule_slots
+dtek_half_hour_day_status = dtek_source.dtek_half_hour_day_status
+dtek_half_hour_states_to_schedule_slots = dtek_source.dtek_half_hour_states_to_schedule_slots
 merge_schedule_payloads = dtek_source.merge_schedule_payloads
 normalize_dtek_slot_map = dtek_source.normalize_dtek_slot_map
 schedule_update_timestamp = dtek_source.schedule_update_timestamp
@@ -354,3 +357,45 @@ def test_fact_update_timestamp_has_priority_over_preset_update_fact() -> None:
             "preset": {"updateFact": "12.12.2026 15:31"},
         }
     ) == "12.12.2026 18:03"
+
+
+
+def test_multiple_assigned_feeder_maps_are_unioned_not_rejected_for_differences() -> None:
+    first = _slots()
+    second = _slots()
+    first["1"] = "no"
+    second["2"] = "first"
+
+    states, reason = combine_dtek_slot_maps([first, second])
+
+    assert reason is None
+    assert states is not None
+    assert len(states) == 48
+    assert states[:4] == ["off", "off", "off", "on"]
+    converted = dtek_half_hour_states_to_schedule_slots(states)
+    assert converted[:2] == [
+        {"start": 0, "end": 60, "type": "Definite"},
+        {"start": 60, "end": 90, "type": "Definite"},
+    ]
+
+
+def test_address_feeder_union_prioritizes_definite_then_possible_then_on() -> None:
+    definite = _slots()
+    possible = _slots()
+    definite["1"] = "first"
+    possible["1"] = "msecond"
+    definite["2"] = "yes"
+    possible["2"] = "mfirst"
+    definite["3"] = "yes"
+    possible["3"] = "yes"
+
+    states, reason = combine_dtek_slot_maps([definite, possible])
+
+    assert reason is None
+    assert states is not None
+    assert states[:6] == ["off", "possible", "possible", "on", "on", "on"]
+    assert dtek_half_hour_day_status(states) == "ScheduleApplies"
+    assert dtek_half_hour_states_to_schedule_slots(states)[:2] == [
+        {"start": 0, "end": 30, "type": "Definite"},
+        {"start": 30, "end": 90, "type": "Possible"},
+    ]
