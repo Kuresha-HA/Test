@@ -22,13 +22,6 @@
           "street": "Matching streets"
         }
       },
-      "house": {
-        "title": "Choose building",
-        "description": "Select the house number from the DTEK directory for {street}. Supply-line identifiers are shown where available.",
-        "data": {
-          "house": "House number"
-        }
-      },
       "house_search": {
         "title": "Search house number",
         "description": "Selected street: {street}. Enter any part of the house number (for example 1 to find 1, 11, 16, 1/2, etc.).",
