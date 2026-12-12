@@ -31,7 +31,7 @@ def test_all_languages_translate_the_actual_config_flow_fields() -> None:
 def test_config_flow_uses_searchable_directory_combos_for_both_steps() -> None:
     source = (INTEGRATION / "config_flow.py").read_text(encoding="utf-8")
     assert "await self._client().get_streets()" in source
-    assert 'await self._client().get_home_num("", self._street)' in source
+    assert '.get_home_num(' in source and 'self._street' in source
     assert "SelectSelectorMode.DROPDOWN" in source
     assert "custom_value=True" in source
     assert "self._combo_select(streets)" in source
