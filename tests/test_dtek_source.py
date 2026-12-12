@@ -398,3 +398,39 @@ def test_address_feeder_union_prioritizes_definite_then_possible_then_on() -> No
         {"start": 0, "end": 30, "type": "Definite"},
         {"start": 30, "end": 90, "type": "Possible"},
     ]
+
+
+
+def test_official_kem_mobile_schedule_screenshot_maps_to_the_visible_outage_ranges() -> None:
+    """Golden case transcribed from the DTEK Kyiv page shown by the user."""
+    dtek = _slots()
+    dtek.update(
+        {
+            "1": "no",
+            "2": "no",
+            "9": "second",
+            "10": "no",
+            "11": "no",
+            "12": "no",
+            "13": "no",
+            "14": "first",
+            "18": "second",
+            "19": "no",
+            "20": "no",
+            "21": "no",
+            "22": "no",
+            "23": "no",
+            "24": "no",
+        }
+    )
+
+    states, reason = combine_dtek_slot_maps([dtek])
+    assert reason is None
+    assert states is not None
+    assert dtek_half_hour_day_status(states) == "ScheduleApplies"
+
+    assert dtek_half_hour_states_to_schedule_slots(states) == [
+        {"start": 0, "end": 120, "type": "Definite"},
+        {"start": 510, "end": 810, "type": "Definite"},
+        {"start": 1050, "end": 1440, "type": "Definite"},
+    ]
