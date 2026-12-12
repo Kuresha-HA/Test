@@ -180,3 +180,81 @@ def build_published_house_payload(
         )
 
     return result, ambiguities
+
+
+
+def combine_dtek_slot_maps(
+    slot_maps: Sequence[Mapping[str | int, Any] | None],
+) -> tuple[list[str] | None, str | None]:
+    """Combine all feeder maps for an address into its 48 half-hour states.
+
+    A confirmed outage on any assigned feeder means no power for that half-hour.
+    Otherwise a possible outage on any feeder is marked possible; only when all
+    feeders report yes is power considered available. This matches the
+    address-level union used by DTEK Monitor and does not require feeder maps
+    to be byte-for-byte identical.
+    """
+    if not slot_maps:
+        return None, "no_line_assignments"
+
+    normalized: list[dict[str, str]] = []
+    for raw in slot_maps:
+        slots = normalize_dtek_slot_map(raw)
+        if slots is None:
+            return None, "missing_or_incomplete_line_schedule"
+        normalized.append(slots)
+
+    state_pairs = {
+        "yes": ("on", "on"),
+        "no": ("off", "off"),
+        "maybe": ("possible", "possible"),
+        "first": ("off", "on"),
+        "second": ("on", "off"),
+        "mfirst": ("possible", "on"),
+        "msecond": ("on", "possible"),
+    }
+    combined: list[str] = []
+    for hour in range(1, 25):
+        feeder_pairs = [state_pairs[item[str(hour)]] for item in normalized]
+        for half_index in (0, 1):
+            half_states = [pair[half_index] for pair in feeder_pairs]
+            if "off" in half_states:
+                combined.append("off")
+            elif "possible" in half_states:
+                combined.append("possible")
+            else:
+                combined.append("on")
+    return combined, None
+
+
+def dtek_half_hour_states_to_schedule_slots(
+    states: Sequence[str],
+) -> list[dict[str, Any]]:
+    """Convert 48 address-level half-hour states into merged schedule intervals."""
+    if len(states) != 48 or any(state not in {"on", "off", "possible"} for state in states):
+        return []
+
+    result: list[dict[str, Any]] = []
+    index = 0
+    while index < 48:
+        state = states[index]
+        end_index = index + 1
+        while end_index < 48 and states[end_index] == state:
+            end_index += 1
+        if state != "on":
+            result.append(
+                {
+                    "start": index * 30,
+                    "end": end_index * 30,
+                    "type": EVENT_DEFINITE if state == "off" else EVENT_POSSIBLE,
+                }
+            )
+        index = end_index
+    return result
+
+
+def dtek_half_hour_day_status(states: Sequence[str]) -> str:
+    """Map combined address-level half-hours to the integration day status."""
+    if len(states) != 48:
+        return "WaitingForSchedule"
+    return "ScheduleApplies" if any(state != "on" for state in states) else "NoOutages"
