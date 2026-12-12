@@ -191,3 +191,31 @@ def test_check_update_propagates_publication_flags_without_caching_them_as_sched
         }
 
     asyncio.run(run())
+
+
+
+def test_check_update_returns_none_when_dtek_reports_no_change() -> None:
+    import asyncio
+
+    async def run() -> None:
+        client = transport.DtekKyivClient()
+        calls = []
+
+        async def fake_post(form, *, require_result=True):
+            calls.append((form, require_result))
+            return {"result": False}
+
+        client._post = fake_post
+        delta = await client.check_update("12.12.2026 15:31")
+
+        assert delta is None
+        assert calls == [
+            (
+                {"method": "checkDisconUpdate", "update": "12.12.2026 15:31"},
+                False,
+            )
+        ]
+        assert client.get_schedule_data() is None
+        assert client.consume_schedule_update() is None
+
+    asyncio.run(run())
