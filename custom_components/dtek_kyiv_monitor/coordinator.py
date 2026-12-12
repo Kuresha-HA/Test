@@ -92,6 +92,10 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
 
         self._unsub_tick: CALLBACK_TYPE | None = None
 
+    async def async_close(self) -> None:
+        """Close the persistent DTEK HTTP session."""
+        await self.api.close()
+
     @property
     def mode(self) -> str:
         """DTEK integration always resolves a building address."""
