@@ -102,7 +102,7 @@ def _supported_browser_targets() -> set[str]:
     return {
         str(browser.value)
         for browser in BrowserType
-        if re.fullmatch(r"chrome\\d+", str(browser.value))
+        if re.fullmatch(r"chrome\d+", str(browser.value))
     }
 
 
@@ -224,7 +224,7 @@ class DtekKyivClient:
                     name = getattr(cookie, "name", getattr(cookie, "key", ""))
                     value = getattr(cookie, "value", "")
                     if str(name).startswith("_csrf"):
-                        match = re.search(r'i:1;s:\\d+:"([^"]+)"', unquote(str(value)))
+                        match = re.search(r'i:1;s:\d+:"([^"]+)"', unquote(str(value)))
                         if match:
                             self._csrf = match.group(1)
                             return
