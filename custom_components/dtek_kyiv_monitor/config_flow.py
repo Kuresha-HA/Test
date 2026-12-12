@@ -182,6 +182,7 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
             errors=errors,
+            description_placeholders={"street": self._street},
         )
 
     async def async_step_confirm(
