@@ -72,7 +72,7 @@
         }
       },
       "group": {
-        "name": "DTEK supply lines"
+        "name": "Schedule source"
       },
       "next_planned_outage": {
         "name": "Next planned outage"
