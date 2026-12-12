@@ -510,13 +510,16 @@ class DtekKyivClient:
             )
 
         update_data = {
-            key: copy.deepcopy(result[key])
-            for key in _SCHEDULE_PARTS
-            if key in result
+            key: copy.deepcopy(value)
+            for key, value in result.items()
+            if key in _SCHEDULE_PARTS or key.startswith("show")
         }
-        if update_data:
+        schedule_delta = {
+            key: value for key, value in update_data.items() if key in _SCHEDULE_PARTS
+        }
+        if schedule_delta:
             if self._schedule_data is None:
                 self._schedule_data = {}
-            self._schedule_data.update(copy.deepcopy(update_data))
+            self._schedule_data.update(copy.deepcopy(schedule_delta))
             self._schedule_dirty = True
         return update_data or None
