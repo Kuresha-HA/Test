@@ -48,6 +48,7 @@ consensus_slot_map = dtek_source.consensus_slot_map
 dtek_slots_to_schedule_slots = dtek_source.dtek_slots_to_schedule_slots
 dtek_half_hour_day_status = dtek_source.dtek_half_hour_day_status
 dtek_half_hour_states_to_schedule_slots = dtek_source.dtek_half_hour_states_to_schedule_slots
+is_valid_schedule_timestamp = dtek_source.is_valid_schedule_timestamp
 merge_schedule_payloads = dtek_source.merge_schedule_payloads
 normalize_dtek_slot_map = dtek_source.normalize_dtek_slot_map
 schedule_update_timestamp = dtek_source.schedule_update_timestamp
@@ -434,3 +435,13 @@ def test_official_kem_mobile_schedule_screenshot_maps_to_the_visible_outage_rang
         {"start": 510, "end": 810, "type": "Definite"},
         {"start": 1050, "end": 1440, "type": "Definite"},
     ]
+
+
+
+def test_schedule_freshness_requires_a_valid_dtek_source_timestamp() -> None:
+    assert is_valid_schedule_timestamp("12.12.2026 15:31")
+    assert is_valid_schedule_timestamp("15:31 12.12.2026")
+    assert is_valid_schedule_timestamp("2026-12-12T15:31:00+02:00")
+    assert not is_valid_schedule_timestamp(None)
+    assert not is_valid_schedule_timestamp("")
+    assert not is_valid_schedule_timestamp("yesterday")
