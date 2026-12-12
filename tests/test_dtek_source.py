@@ -373,9 +373,8 @@ def test_multiple_assigned_feeder_maps_are_unioned_not_rejected_for_differences(
     assert len(states) == 48
     assert states[:4] == ["off", "off", "off", "on"]
     converted = dtek_half_hour_states_to_schedule_slots(states)
-    assert converted[:2] == [
-        {"start": 0, "end": 60, "type": "Definite"},
-        {"start": 60, "end": 90, "type": "Definite"},
+    assert converted[:1] == [
+        {"start": 0, "end": 90, "type": "Definite"},
     ]
 
 
