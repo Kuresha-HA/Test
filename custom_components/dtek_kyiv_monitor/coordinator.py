@@ -36,6 +36,7 @@ from .dtek_source import (
     combine_dtek_slot_maps,
     dtek_half_hour_day_status,
     dtek_half_hour_states_to_schedule_slots,
+    is_valid_schedule_timestamp,
     merge_schedule_payloads,
     schedule_update_timestamp,
 )
@@ -402,21 +403,21 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
             )
 
             source_timestamp = schedule_update_timestamp(candidate_schedule)
-            if source_timestamp:
-                delta = await self.api.check_update(source_timestamp)
-                if delta:
-                    candidate_schedule = merge_schedule_payloads(
-                        candidate_schedule,
-                        delta,
-                    )
-                    for key, value in delta.items():
-                        if key.startswith("show"):
-                            address_payload[key] = value
-            else:
-                _LOGGER.warning(
-                    "DTEK schedule payload has no source timestamp for %s",
-                    self.formatted_address,
+            if not is_valid_schedule_timestamp(source_timestamp):
+                raise DtekTransportError(
+                    "DTEK schedule timestamp is missing or invalid; "
+                    "freshness cannot be verified"
                 )
+
+            delta = await self.api.check_update(source_timestamp)
+            if delta:
+                candidate_schedule = merge_schedule_payloads(
+                    candidate_schedule,
+                    delta,
+                )
+                for key, value in delta.items():
+                    if key.startswith("show"):
+                        address_payload[key] = value
 
             merged_payload, publication_ambiguities = build_published_house_payload(
                 address_payload,
