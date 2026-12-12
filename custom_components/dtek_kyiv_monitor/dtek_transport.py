@@ -81,7 +81,7 @@ class DtekKyivClient:
     async def _get_session(self) -> AsyncSession:
         if self._session is None:
             self._session = AsyncSession(
-                impersonate="chrome",
+                impersonate="chrome136",
                 headers={
                     "Accept-Language": "uk-UA,uk;q=0.9,en-US;q=0.8,en;q=0.7",
                 },
