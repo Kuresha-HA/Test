@@ -29,7 +29,7 @@ The integration dependency `dtek-blackout-client==0.2.1` is installed automatica
 
 ## Configuration
 
-Enter the street name and house number as listed by DTEK. The setup flow validates both against DTEK's address directory and shows the supply-line identifiers assigned to the building.
+Enter any part of the street name and select the matching official street from DTEK's directory. Then select the house number from the list returned for that street; available supply-line identifiers are shown beside each house. This avoids having to reproduce DTEK's exact spelling manually.
 
 For buildings with several supply lines, the integration does not assume that the first line is correct. When the lines have different schedules, confirmed schedule sensors for the affected date remain unknown and the reason is shown in diagnostics.
 
