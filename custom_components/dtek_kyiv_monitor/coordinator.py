@@ -33,6 +33,7 @@ from .const import (
 from .dtek_transport import DtekKyivClient, DtekTransportError
 from .dtek_source import (
     build_published_house_payload,
+    classify_schedule_update,
     combine_dtek_slot_maps,
     dtek_half_hour_day_status,
     dtek_half_hour_states_to_schedule_slots,
@@ -93,6 +94,12 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
         self.previous_group: str | None = None
         self.address_auto_heals = 0
         self.poll_count = 0
+        self.update_check_count = 0
+        self.last_update_check: datetime | None = None
+        self.last_update_result = "not_checked"
+        self.last_update_error: str | None = None
+        self.last_schedule_revision: str | None = None
+        self.last_schedule_revision_received: datetime | None = None
         self.schedule_ambiguities: dict[str, str] = {}
 
         self._unsub_tick: CALLBACK_TYPE | None = None
@@ -409,7 +416,17 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
                     "freshness cannot be verified"
                 )
 
-            delta = await self.api.check_update(source_timestamp)
+            previous_schedule_revision = self.last_schedule_revision
+            self.last_update_check = now_utc
+            self.update_check_count += 1
+            try:
+                delta = await self.api.check_update(source_timestamp)
+            except DtekClientError as err:
+                self.last_update_result = "error"
+                self.last_update_error = str(err)
+                raise
+            self.last_update_error = None
+
             if delta:
                 candidate_schedule = merge_schedule_payloads(
                     candidate_schedule,
@@ -441,6 +458,29 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
             self._house_group_ids = new_group_ids
             self._last_response = response
             self._schedule_raw = candidate_schedule
+
+            current_schedule_revision = schedule_update_timestamp(candidate_schedule)
+            self.last_update_result = classify_schedule_update(
+                previous_schedule_revision,
+                current_schedule_revision,
+                bool(delta),
+            )
+            if current_schedule_revision != previous_schedule_revision:
+                self.last_schedule_revision_received = now_utc
+            self.last_schedule_revision = current_schedule_revision
+            if self.last_update_result == "updated":
+                _LOGGER.info(
+                    "DTEK published a new schedule revision for %s: %s",
+                    self.formatted_address,
+                    current_schedule_revision,
+                )
+            else:
+                _LOGGER.debug(
+                    "DTEK schedule check for %s: %s (revision=%s)",
+                    self.formatted_address,
+                    self.last_update_result,
+                    current_schedule_revision,
+                )
 
             self.schedule_ambiguities = publication_ambiguities
             if response.fact is None and "fact_publication" not in self.schedule_ambiguities:

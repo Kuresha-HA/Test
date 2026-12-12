@@ -136,6 +136,23 @@ def schedule_update_timestamp(schedule_payload: Mapping[str, Any] | None) -> str
     return None
 
 
+def classify_schedule_update(
+    previous_revision: str | None,
+    current_revision: str | None,
+    has_delta: bool,
+) -> str:
+    """Classify the last successful schedule freshness check."""
+    if has_delta:
+        return "updated"
+    if not current_revision:
+        return "unknown"
+    if previous_revision is None:
+        return "initialized"
+    if current_revision != previous_revision:
+        return "updated"
+    return "no_change"
+
+
 def build_published_house_payload(
     address_payload: Mapping[str, Any],
     schedule_payload: Mapping[str, Any] | None,

@@ -134,6 +134,20 @@ def _connection_attrs(
             if coordinator.last_address_check
             else None
         ),
+        "update_check_count": coordinator.update_check_count,
+        "last_update_check": (
+            coordinator.last_update_check.isoformat()
+            if coordinator.last_update_check
+            else None
+        ),
+        "last_update_result": coordinator.last_update_result,
+        "last_update_error": coordinator.last_update_error,
+        "last_schedule_revision": coordinator.last_schedule_revision,
+        "last_schedule_revision_received": (
+            coordinator.last_schedule_revision_received.isoformat()
+            if coordinator.last_schedule_revision_received
+            else None
+        ),
         "address_auto_heals": coordinator.address_auto_heals,
     }
 
