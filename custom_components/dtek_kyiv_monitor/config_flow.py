@@ -6,9 +6,8 @@ import logging
 import re
 from typing import Any
 
-import aiohttp
 import voluptuous as vol
-from dtek_client import DtekClient, DtekClientError
+from dtek_client import DtekClientError
 from dtek_client.models import HomeNumResponse, normalize_house_key
 
 from homeassistant.config_entries import (
@@ -19,7 +18,6 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
     NumberSelector,
@@ -31,6 +29,8 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
     TextSelector,
 )
+
+from .dtek_transport import DtekKyivClient, DtekTransportError
 
 from .const import (
     CONF_CITY_NAME,
@@ -103,20 +103,9 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         return DtekKyivMonitorOptionsFlow()
 
-    def _create_session(self) -> aiohttp.ClientSession:
-        """Create a Home Assistant-managed session for DTEK requests."""
-        return async_create_clientsession(
-            self.hass,
-            cookie_jar=aiohttp.CookieJar(),
-        )
-
-    def _client(self) -> DtekClient:
-        """Create a DTEK client with a renewable Home Assistant session."""
-        return DtekClient(
-            DTEK_SITE_KEY,
-            session=self._create_session(),
-            session_factory=self._create_session,
-        )
+    def _client(self) -> DtekKyivClient:
+        """Create the browser-compatible DTEK Kyiv API client."""
+        return DtekKyivClient()
 
     async def async_step_reconfigure(
         self,
@@ -166,7 +155,7 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         try:
             streets = await self._fetch_streets()
-        except DtekClientError as err:
+        except (DtekClientError, DtekTransportError) as err:
             _LOGGER.warning("DTEK Kyiv street directory request failed: %s", err)
             return self.async_show_form(
                 step_id="user",
