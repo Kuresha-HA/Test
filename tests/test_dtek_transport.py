@@ -72,3 +72,96 @@ def test_chrome_targets_match_supported_curl_profiles() -> None:
 
 def test_transport_errors_remain_compatible_with_dtek_client_errors() -> None:
     assert issubclass(transport.DtekTransportError, DtekClientError)
+
+
+
+def test_page_schedule_parser_reads_fact_and_preset_objects() -> None:
+    html = r"""
+    <script>
+      DisconSchedule.fact = {
+        "today": 1792184400,
+        "update": "12.12.2026 15:31",
+        "data": {
+          "1792184400": {
+            "GPV1.1": {"1": "no", "2": "first", "3": "yes"}
+          }
+        },
+        "note": "a closing brace } and escaped quote \\" remain inside this string"
+      };
+      DisconSchedule.preset = {
+        "updateFact": "12.12.2026 15:31",
+        "data": {"GPV1.1": {"6": {"1": "no", "2": "yes"}}}
+      };
+    </script>
+    """
+    parsed = transport._parse_schedule_from_html(html)
+    assert parsed is not None
+    assert set(parsed) == {"fact", "preset"}
+    assert parsed["fact"]["update"] == "12.12.2026 15:31"
+    assert parsed["fact"]["data"]["1792184400"]["GPV1.1"]["2"] == "first"
+    assert parsed["preset"]["data"]["GPV1.1"]["6"]["1"] == "no"
+
+
+def test_exact_house_form_contains_house_num_not_only_street() -> None:
+    form = transport.DtekKyivClient._build_home_form(
+        "",
+        "просп. Григоренка Петра",
+        "16",
+        "",
+    )
+    assert form == {
+        "method": "getHomeNum",
+        "data[0][name]": "city",
+        "data[0][value]": "",
+        "data[1][name]": "street",
+        "data[1][value]": "просп. Григоренка Петра",
+        "data[2][name]": "house_num",
+        "data[2][value]": "16",
+        "data[3][name]": "updateFact",
+        "data[3][value]": "",
+    }
+
+
+def test_schedule_parser_requires_both_embedded_blocks_when_present() -> None:
+    html = """
+    <script>
+      DisconSchedule.fact = {"update": "12.12.2026 15:31", "data": {}};
+    </script>
+    """
+    parsed = transport._parse_schedule_from_html(html)
+    assert parsed == {
+        "fact": {"update": "12.12.2026 15:31", "data": {}}
+    }
+
+
+def test_check_update_merges_only_returned_schedule_blocks() -> None:
+    import asyncio
+
+    async def run() -> None:
+        client = transport.DtekKyivClient()
+        calls = []
+
+        async def fake_post(form, *, require_result=True):
+            calls.append((form, require_result))
+            return {
+                "result": True,
+                "fact": {"update": "12.12.2026 18:03", "data": {"new": {}}},
+            }
+
+        client._post = fake_post
+        delta = await client.check_update("12.12.2026 15:31")
+
+        assert calls == [
+            (
+                {"method": "checkDisconUpdate", "update": "12.12.2026 15:31"},
+                False,
+            )
+        ]
+        assert delta == {
+            "fact": {"update": "12.12.2026 18:03", "data": {"new": {}}}
+        }
+        assert client.get_schedule_data() == delta
+        assert client.consume_schedule_update() == delta
+        assert client.consume_schedule_update() is None
+
+    asyncio.run(run())
