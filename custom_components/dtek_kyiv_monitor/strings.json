@@ -3,9 +3,9 @@
     "step": {
       "user": {
         "title": "Add DTEK Kyiv Monitor",
-        "description": "Enter any part of the street name. The integration searches the official DTEK Kyiv address directory.",
+        "description": "Enter any part of a street name. Submit the search to see all matching official DTEK street names.",
         "data": {
-          "street_query": "Search street name"
+          "street_query": "Part of street name"
         }
       },
       "confirm": {
@@ -17,9 +17,9 @@
       },
       "select_street": {
         "title": "Choose DTEK street",
-        "description": "Select the official street name from the matching DTEK directory entries.",
+        "description": "Select the exact official street name returned by DTEK.",
         "data": {
-          "street": "Street"
+          "street": "Matching streets"
         }
       },
       "house": {
@@ -28,14 +28,28 @@
         "data": {
           "house": "House number"
         }
+      },
+      "house_search": {
+        "title": "Search house number",
+        "description": "Selected street: {street}. Enter any part of the house number (for example 1 to find 1, 11, 16, 1/2, etc.).",
+        "data": {
+          "house_query": "Part of house number"
+        }
+      },
+      "select_house": {
+        "title": "Choose house number",
+        "description": "Selected street: {street}. Select the exact house number from DTEK's results.",
+        "data": {
+          "house": "Matching house numbers"
+        }
       }
     },
     "error": {
       "cannot_connect": "Could not connect to the DTEK Kyiv schedule service.",
       "invalid_address": "Enter both a street name and a house number.",
-      "street_not_found": "No streets in the DTEK directory match this search. Try a shorter part of the name.",
+      "street_not_found": "No DTEK streets match this part of the name. Try another part.",
       "street_ambiguous": "Several DTEK streets match this name. Enter the full official street name.",
-      "house_not_found": "House number not found on this DTEK street.",
+      "house_not_found": "No DTEK house numbers on this street match this part. Try another part.",
       "house_ambiguous": "House number matches more than one DTEK entry. Use the exact spelling.",
       "house_not_scheduled": "The address was found, but DTEK has not assigned it an outage line."
     },
