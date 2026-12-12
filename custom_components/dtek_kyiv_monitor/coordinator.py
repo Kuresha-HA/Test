@@ -32,9 +32,12 @@ from .const import (
 )
 from .dtek_transport import DtekKyivClient, DtekTransportError
 from .dtek_source import (
+    build_published_house_payload,
     consensus_slot_map,
     dtek_day_status,
     dtek_slots_to_schedule_slots,
+    merge_schedule_payloads,
+    schedule_update_timestamp,
 )
 from .i18n import resolve_lang
 from .models import OutageEvent, ScheduleSnapshot
@@ -76,6 +79,7 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
         self._probable_raw: dict[str, Any] | None = None
         self._last_good_group_data: dict[str, Any] | None = None
         self._last_response: HomeNumResponse | None = None
+        self._schedule_raw: dict[str, Any] = {}
         self._house_group_ids: tuple[str, ...] = ()
         self._last_probable_fetch: datetime | None = None
         self._force_address_check = False
@@ -224,10 +228,9 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
 
     @staticmethod
     def _updated_on(response: HomeNumResponse) -> str | None:
-        """Return a timestamp string understood by the existing snapshot parser."""
-        raw: Any = response.update_timestamp
-        if not raw and response.fact is not None:
-            raw = response.fact.update
+        """Return DTEK's schedule-source timestamp as an ISO-aware datetime."""
+        raw: Any = response.fact.update if response.fact is not None else None
+        raw = raw or response.update_timestamp
         if raw is None or raw == "":
             return None
         if isinstance(raw, (int, float)) or str(raw).isdigit():
@@ -235,7 +238,19 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
                 return dt_util.utc_from_timestamp(float(raw)).isoformat()
             except (ValueError, TypeError, OverflowError):
                 return None
-        return str(raw).replace("Z", "+00:00")
+        if isinstance(raw, str):
+            for fmt in ("%d.%m.%Y %H:%M", "%H:%M %d.%m.%Y"):
+                try:
+                    return datetime.strptime(raw.strip(), fmt).replace(
+                        tzinfo=UA_TZ
+                    ).isoformat()
+                except ValueError:
+                    continue
+            try:
+                return datetime.fromisoformat(raw.replace("Z", "+00:00")).isoformat()
+            except ValueError:
+                return None
+        return None
 
     def _build_fact_day(
         self,
@@ -362,7 +377,43 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
             if not street or not house_number:
                 raise DtekAddressError("Street and house number must be configured.")
 
-            response = await self.api.get_home_num("", street)
+            # Resolve the exact selected building first. DTEK's webpage keeps
+            # fact/preset globally in DisconSchedule and address flags/groups in
+            # getHomeNum(house_num=...). These two sources must be combined.
+            address_payload = await self.api.get_home_status(
+                "", street, house_number, update_fact=""
+            )
+            if not isinstance(address_payload, dict):
+                raise DtekAddressError("DTEK returned a malformed house response.")
+
+            page_update = self.api.consume_schedule_update()
+            if page_update is None:
+                page_update = self.api.get_schedule_data()
+            candidate_schedule = merge_schedule_payloads(
+                self._schedule_raw,
+                page_update,
+                address_payload,
+            )
+
+            source_timestamp = schedule_update_timestamp(candidate_schedule)
+            if source_timestamp:
+                delta = await self.api.check_update(source_timestamp)
+                if delta:
+                    candidate_schedule = merge_schedule_payloads(
+                        candidate_schedule,
+                        delta,
+                    )
+            else:
+                _LOGGER.warning(
+                    "DTEK schedule payload has no source timestamp for %s",
+                    self.formatted_address,
+                )
+
+            merged_payload, publication_ambiguities = build_published_house_payload(
+                address_payload,
+                candidate_schedule,
+            )
+            response = HomeNumResponse.model_validate(merged_payload)
             house = self._find_house(response, house_number)
             if not house.group_ids:
                 raise DtekAddressError(
@@ -379,11 +430,22 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
                 )
             self._house_group_ids = new_group_ids
             self._last_response = response
+            self._schedule_raw = candidate_schedule
 
-            self.schedule_ambiguities = {}
+            self.schedule_ambiguities = publication_ambiguities
+            if response.fact is None and "fact_publication" not in self.schedule_ambiguities:
+                self.schedule_ambiguities["fact"] = "daily_schedule_payload_missing"
+            if response.preset is None and "preset_publication" not in self.schedule_ambiguities:
+                self.schedule_ambiguities["preset"] = "weekly_schedule_payload_missing"
+
             self._planned_raw = self._build_fact_payload(response, now_ua)
             self._probable_raw = self._build_probable_payload(response)
-            self._last_good_group_data = self._planned_raw
+            if any(
+                isinstance(day, dict) and day.get("slots")
+                for day in self._planned_raw.values()
+                if isinstance(self._planned_raw, dict)
+            ):
+                self._last_good_group_data = self._planned_raw
             self._last_probable_fetch = now_utc
             self._force_address_check = False
             self.last_address_check = now_utc
