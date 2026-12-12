@@ -1,9 +1,9 @@
 {
   "domain": "dtek_kyiv_monitor",
   "name": "DTEK Kyiv Monitor",
+  "categories": ["local_services"],
   "codeowners": ["@Kuresha-HA"],
   "config_flow": true,
-  "categories": ["local_services"],
   "documentation": "https://github.com/Kuresha-HA/Test",
   "integration_type": "service",
   "iot_class": "cloud_polling",
