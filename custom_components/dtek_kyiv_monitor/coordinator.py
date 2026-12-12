@@ -6,13 +6,11 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Any
 
-import aiohttp
-from dtek_client import DtekClient, DtekClientError
+from dtek_client import DtekClientError
 from dtek_client.models import HomeNumResponse, normalize_house_key
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -32,6 +30,7 @@ from .const import (
     STATE_CONNECTION_OK,
     UA_TZ,
 )
+from .dtek_transport import DtekKyivClient, DtekTransportError
 from .dtek_source import (
     consensus_slot_map,
     dtek_day_status,
@@ -69,13 +68,9 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
             config_entry=entry,
         )
 
-        # DataUpdateCoordinator initialises self.hass, so create the HA-managed
-        # aiohttp session only after the base constructor has completed.
-        self.api = DtekClient(
-            DTEK_SITE_KEY,
-            session=self._create_dtek_session(),
-            session_factory=self._create_dtek_session,
-        )
+        # DTEK currently challenges ordinary aiohttp requests. Use the
+        # browser-compatible transport with a persistent cookie/CSRF session.
+        self.api = DtekKyivClient()
 
         self._planned_raw: dict[str, Any] | None = None
         self._probable_raw: dict[str, Any] | None = None
@@ -96,10 +91,6 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
         self.schedule_ambiguities: dict[str, str] = {}
 
         self._unsub_tick: CALLBACK_TYPE | None = None
-
-    def _create_dtek_session(self) -> aiohttp.ClientSession:
-        """Create a Home Assistant-managed session with a private cookie jar."""
-        return async_create_clientsession(self.hass, cookie_jar=aiohttp.CookieJar())
 
     @property
     def mode(self) -> str:
@@ -399,7 +390,7 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
             self.last_success = now_utc
             self.poll_count += 1
 
-        except (DtekClientError, DtekAddressError) as err:
+        except (DtekClientError, DtekTransportError, DtekAddressError) as err:
             self.consecutive_failures += 1
             self.last_error = str(err)
             self.connection_status = (
