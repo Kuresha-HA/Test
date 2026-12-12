@@ -33,9 +33,9 @@ from .const import (
 from .dtek_transport import DtekKyivClient, DtekTransportError
 from .dtek_source import (
     build_published_house_payload,
-    consensus_slot_map,
-    dtek_day_status,
-    dtek_slots_to_schedule_slots,
+    combine_dtek_slot_maps,
+    dtek_half_hour_day_status,
+    dtek_half_hour_states_to_schedule_slots,
     merge_schedule_payloads,
     schedule_update_timestamp,
 )
@@ -201,22 +201,22 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
         self,
         response: HomeNumResponse,
         target_date: date,
-    ) -> tuple[dict[str, str] | None, str | None]:
-        """Get a fact schedule only if every assigned DTEK line agrees."""
+    ) -> tuple[list[str] | None, str | None]:
+        """Combine the dated fact maps for every DTEK feeder assigned to the home."""
         if response.fact is None:
             return None, "fact_schedule_unavailable"
         maps = [
             response.fact.get_group_for_date(target_date, group_id)
             for group_id in self._house_group_ids
         ]
-        return consensus_slot_map(maps)
+        return combine_dtek_slot_maps(maps)
 
     def _preset_slots_for_weekday(
         self,
         response: HomeNumResponse,
         dtek_weekday: int,
-    ) -> tuple[dict[str, str] | None, str | None]:
-        """Get a weekly preset only if every assigned DTEK line agrees."""
+    ) -> tuple[list[str] | None, str | None]:
+        """Combine the weekly preset maps for every feeder assigned to the home."""
         if response.preset is None:
             return None, "preset_schedule_unavailable"
         maps = []
@@ -224,7 +224,7 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
             group = response.preset.groups.get(group_id)
             day = group.days.get(dtek_weekday) if group is not None else None
             maps.append(day.slots if day is not None else None)
-        return consensus_slot_map(maps)
+        return combine_dtek_slot_maps(maps)
 
     @staticmethod
     def _updated_on(response: HomeNumResponse) -> str | None:
@@ -271,8 +271,8 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
         self.schedule_ambiguities.pop(f"fact:{target_date.isoformat()}", None)
         return {
             "date": target_date.isoformat(),
-            "status": dtek_day_status(slots),
-            "slots": dtek_slots_to_schedule_slots(slots),
+            "status": dtek_half_hour_day_status(slots),
+            "slots": dtek_half_hour_states_to_schedule_slots(slots),
         }
 
     def _build_fact_payload(self, response: HomeNumResponse, now_ua: datetime) -> dict[str, Any]:
@@ -304,7 +304,13 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
                     self.schedule_ambiguities[key] = reason
                 continue
             self.schedule_ambiguities.pop(key, None)
-            weekday_slots[str(weekday)] = dtek_slots_to_schedule_slots(slots)
+            # Weekly preset cells are forecasts, not confirmed outages.
+            # Store each non-on interval so the renderer/calendar can expose
+            # it as the possible (grey-zone) schedule.
+            weekly_ranges = dtek_half_hour_states_to_schedule_slots(slots)
+            for item in weekly_ranges:
+                item["type"] = "Definite"
+            weekday_slots[str(weekday)] = weekly_ranges
 
         if not weekday_slots:
             return None
