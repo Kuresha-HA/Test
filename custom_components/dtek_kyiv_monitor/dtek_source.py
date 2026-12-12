@@ -16,20 +16,24 @@ def _status_value(value: Any) -> str:
 def normalize_dtek_slot_map(
     slot_map: Mapping[str | int, Any] | None,
 ) -> dict[str, str] | None:
-    """Validate and normalize a complete DTEK day (48 half-hour slots).
+    """Validate and normalize a complete DTEK day (24 hourly cells).
 
-    DTEK uses 1-based slot indexes. Incomplete schedules are rejected instead
-    of silently assuming that missing periods have power.
+    DTEK's API returns 24 one-hour cells. Values FIRST/SECOND (and
+    MFIRST/MSECOND) describe only the first or second 30 minutes within
+    that hour; they are not separate array cells.
     """
     if not isinstance(slot_map, Mapping):
         return None
 
     normalized: dict[str, str] = {}
-    for index in range(1, 49):
+    for index in range(1, 25):
         value = slot_map.get(str(index), slot_map.get(index))
         if value is None:
             return None
-        normalized[str(index)] = _status_value(value)
+        status = _status_value(value)
+        if status not in {"yes", "no", "maybe", "first", "second", "mfirst", "msecond"}:
+            return None
+        normalized[str(index)] = status
     return normalized
 
 
@@ -56,24 +60,35 @@ def consensus_slot_map(
 def dtek_slots_to_schedule_slots(
     slot_map: Mapping[str, str],
 ) -> list[dict[str, Any]]:
-    """Convert 48 DTEK slots to the integration's normalized minute intervals.
+    """Convert DTEK's 24 hourly cells to minute intervals.
 
-    DTEK NO/FIRST/SECOND values are treated as definite outage markers.
-    MAYBE/MFIRST/MSECOND/UNKNOWN are retained as possible outage markers.
+    Status semantics match DTEK Monitor:
+      yes      -> full hour, no outage
+      no       -> full-hour definite outage
+      maybe    -> full-hour possible outage
+      first    -> definite outage in the first half-hour
+      second   -> definite outage in the second half-hour
+      mfirst   -> possible outage in the first half-hour
+      msecond  -> possible outage in the second half-hour
     """
+    status_map = {
+        "yes": (EVENT_NOT_PLANNED, 0, 60),
+        "no": (EVENT_DEFINITE, 0, 60),
+        "maybe": (EVENT_POSSIBLE, 0, 60),
+        "first": (EVENT_DEFINITE, 0, 30),
+        "second": (EVENT_DEFINITE, 30, 60),
+        "mfirst": (EVENT_POSSIBLE, 0, 30),
+        "msecond": (EVENT_POSSIBLE, 30, 60),
+    }
     result: list[dict[str, Any]] = []
-    for index in range(1, 49):
-        status = slot_map[str(index)]
-        if status in {"no", "first", "second"}:
-            slot_type = EVENT_DEFINITE
-        elif status == "yes":
-            slot_type = EVENT_NOT_PLANNED
-        else:
-            slot_type = EVENT_POSSIBLE
+    for index in range(1, 25):
+        mapped = status_map[slot_map[str(index)]]
+        slot_type, offset_start, offset_end = mapped
+        hour_start = (index - 1) * 60
         result.append(
             {
-                "start": (index - 1) * 30,
-                "end": index * 30,
+                "start": hour_start + offset_start,
+                "end": hour_start + offset_end,
                 "type": slot_type,
             }
         )
