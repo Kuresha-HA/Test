@@ -97,6 +97,7 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         self._street_candidates: list[str] = []
         self._house_candidates: list[str] = []
         self._house_response: HomeNumResponse | None = None
+        self._api: DtekKyivClient | None = None
 
     @staticmethod
     @callback
@@ -105,7 +106,9 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def _client(self) -> DtekKyivClient:
         """Create the browser-compatible DTEK Kyiv API client."""
-        return DtekKyivClient()
+        if self._api is None:
+            self._api = DtekKyivClient()
+        return self._api
 
     async def async_step_reconfigure(
         self,
@@ -298,6 +301,9 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _finish_flow(self, title: str) -> ConfigFlowResult:
         """Create or update a standalone DTEK config entry."""
+        if self._api is not None:
+            await self._api.close()
+            self._api = None
         self._data = {
             CONF_MODE: MODE_ADDRESS,
             CONF_REGION_ID: DTEK_REGION_ID,
