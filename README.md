@@ -29,7 +29,7 @@ The integration dependency `dtek-blackout-client==0.2.1` is installed automatica
 
 ## Configuration
 
-Enter any part of the street name and select the matching official street from DTEK's directory. Then select the house number from the list returned for that street; available supply-line identifiers are shown beside each house. This avoids having to reproduce DTEK's exact spelling manually.
+Enter any fragment of the street name (beginning, middle, or end) and submit the search. The integration fetches the complete Kyiv street directory from DTEK and returns every case-insensitive substring match; select the exact official street name. Next, enter any fragment of the house number and submit the search. Matching is performed against the complete house-number strings, preserving suffixes and separators, so searching for `1` also returns values such as `11`, `16`, `1/2` and `9/16`. Select the exact DTEK house number; available supply-line identifiers are shown beside each result.
 
 For buildings with several supply lines, the integration does not assume that the first line is correct. When the lines have different schedules, confirmed schedule sensors for the affected date remain unknown and the reason is shown in diagnostics.
 
@@ -58,5 +58,5 @@ The legacy `group` sensor reports DTEK supply-line identifiers, not the former Y
 
 ## Development
 
-The CI workflow runs Home Assistant's `hassfest` and HACS validation. Schedule conversion helpers are isolated in `dtek_source.py` so their slot mapping and multi-line consensus logic can be tested independently.
+The CI workflow runs Home Assistant's `hassfest`, HACS validation, and unit tests for substring address search and schedule conversion. A successful validation of a commit whose message starts with `Release DTEK` automatically publishes a GitHub release using the version in `manifest.json`; HACS then displays a semantic version instead of a commit hash.
 
