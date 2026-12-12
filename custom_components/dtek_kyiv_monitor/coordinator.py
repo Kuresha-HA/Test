@@ -280,7 +280,7 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
         self.schedule_ambiguities = {
             key: value
             for key, value in self.schedule_ambiguities.items()
-            if key.startswith("preset:")
+            if key.startswith("preset:") or key.endswith("_publication") or key == "publication"
         }
         today = now_ua.date()
         tomorrow = today + timedelta(days=1)
@@ -403,6 +403,9 @@ class YasnoMonitorCoordinator(DataUpdateCoordinator[ScheduleSnapshot]):
                         candidate_schedule,
                         delta,
                     )
+                    for key, value in delta.items():
+                        if key.startswith("show"):
+                            address_payload[key] = value
             else:
                 _LOGGER.warning(
                     "DTEK schedule payload has no source timestamp for %s",
