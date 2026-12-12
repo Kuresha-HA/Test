@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from typing import Any
 
 from .const import EVENT_DEFINITE, EVENT_NOT_PLANNED, EVENT_POSSIBLE
@@ -100,3 +101,77 @@ def dtek_day_status(slot_map: Mapping[str, str]) -> str:
     if any(value != "yes" for value in slot_map.values()):
         return "ScheduleApplies"
     return "NoOutages"
+
+
+
+def merge_schedule_payloads(
+    base: Mapping[str, Any] | None,
+    *updates: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Merge DTEK fact/preset blocks, replacing only blocks actually supplied."""
+    merged: dict[str, Any] = deepcopy(dict(base)) if isinstance(base, Mapping) else {}
+    for update in updates:
+        if not isinstance(update, Mapping):
+            continue
+        for key in ("fact", "preset"):
+            value = update.get(key)
+            if isinstance(value, Mapping):
+                merged[key] = deepcopy(dict(value))
+    return merged
+
+
+def schedule_update_timestamp(schedule_payload: Mapping[str, Any] | None) -> str | None:
+    """Return the source revision used by DTEK's checkDisconUpdate endpoint."""
+    if not isinstance(schedule_payload, Mapping):
+        return None
+    fact = schedule_payload.get("fact")
+    preset = schedule_payload.get("preset")
+    for raw in (
+        fact.get("update") if isinstance(fact, Mapping) else None,
+        preset.get("updateFact") if isinstance(preset, Mapping) else None,
+    ):
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return None
+
+
+def build_published_house_payload(
+    address_payload: Mapping[str, Any],
+    schedule_payload: Mapping[str, Any] | None,
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Combine an exact-house response with website schedule data and publication flags.
+
+    Address-specific flags always come from getHomeNum(house_num=...). The
+    schedule blocks come from the same page's DisconSchedule objects or the
+    subsequent checkDisconUpdate delta. Hidden/unpublished blocks are removed.
+    """
+    result = merge_schedule_payloads(schedule_payload, address_payload)
+    ambiguities: dict[str, str] = {}
+
+    if result.get("showCurSchedule") is not True or result.get("showTableSchedule") is not True:
+        result.pop("fact", None)
+        result.pop("preset", None)
+        ambiguities["publication"] = (
+            "schedule_unpublished"
+            if result.get("showTableSchedule") is False or result.get("showCurSchedule") is False
+            else "schedule_publication_unverified"
+        )
+        return result, ambiguities
+
+    if result.get("showTableFact") is not True:
+        result.pop("fact", None)
+        ambiguities["fact_publication"] = (
+            "daily_schedule_unpublished"
+            if result.get("showTableFact") is False
+            else "daily_schedule_publication_unverified"
+        )
+
+    if result.get("showTablePlan") is not True:
+        result.pop("preset", None)
+        ambiguities["preset_publication"] = (
+            "weekly_schedule_unpublished"
+            if result.get("showTablePlan") is False
+            else "weekly_schedule_publication_unverified"
+        )
+
+    return result, ambiguities
