@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import sys
 import types
 from pathlib import Path
+
+from dtek_client import StubDtekClient
 
 PACKAGE_DIR = (
     Path(__file__).resolve().parents[1]
@@ -129,3 +132,32 @@ def test_consensus_rejects_conflicting_lines() -> None:
 
 def test_consensus_rejects_empty_assignments() -> None:
     assert consensus_slot_map([]) == (None, "no_line_assignments")
+
+
+
+def test_dtek_client_stub_fact_and_preset_use_24_cell_schedule_contract() -> None:
+    async def run() -> None:
+        async with StubDtekClient("kem") as client:
+            response = await client.get_home_num("м. Українка", "вул. Юності")
+
+        house = response.find_house("1")
+        assert house is not None and house.primary_group
+        assert response.fact is not None
+        assert response.preset is not None
+
+        fact_slots = response.fact.get_group_today(house.primary_group)
+        fact_normalized, fact_error = consensus_slot_map([fact_slots])
+        assert fact_error is None
+        assert fact_normalized is not None
+        assert len(dtek_slots_to_schedule_slots(fact_normalized)) == 24
+
+        weekday = response.fact.today_date.isoweekday()
+        preset_group = response.preset.groups[house.primary_group]
+        preset_day = preset_group.get_day(weekday)
+        assert preset_day is not None
+        preset_normalized, preset_error = consensus_slot_map([preset_day.slots])
+        assert preset_error is None
+        assert preset_normalized is not None
+        assert len(dtek_slots_to_schedule_slots(preset_normalized)) == 24
+
+    asyncio.run(run())
