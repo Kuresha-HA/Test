@@ -60,3 +60,8 @@ The legacy `group` sensor reports DTEK supply-line identifiers, not the former Y
 
 The CI workflow runs Home Assistant's `hassfest`, HACS validation, and unit tests for address-flow translation keys, searchable selector configuration, the DTEK client contract, and schedule conversion. A successful validation of a commit whose message starts with `Release DTEK` automatically publishes a GitHub release using the version in `manifest.json`; HACS then displays a semantic version instead of a commit hash.
 
+
+
+### DTEK schedule slot format
+
+DTEK returns 24 hourly cells (keys 1–24), not 48 half-hour cells. The values `first`/`second` and `mfirst`/`msecond` represent the first/second half-hour within an hourly cell; the converter preserves those 30-minute boundaries.
