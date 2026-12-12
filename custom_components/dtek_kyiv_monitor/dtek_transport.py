@@ -33,16 +33,16 @@ _WAF_MARKERS = (
     "DDoS-Guard",
 )
 _CSRF_META = re.compile(
-    r"<meta\\b[^>]*(?:name=['\\"]csrf-token['\\"]|csrf-token)[^>]*>",
+    r"<meta\b[^>]*(?:name=['\"]csrf-token['\"]|csrf-token)[^>]*>",
     re.IGNORECASE,
 )
-_CSRF_CONTENT = re.compile(r"content=['\\"]([^'\\"]+)['\\"]", re.IGNORECASE)
+_CSRF_CONTENT = re.compile(r"content=['\"]([^'\"]+)['\"]", re.IGNORECASE)
 _CSRF_INPUT = re.compile(
-    r"<input\\b(?=[^>]*name=['\\"]_token['\\"])(?=[^>]*value=['\\"]([^'\\"]+)['\\"])[^>]*>",
+    r"<input\b(?=[^>]*name=['\"]_token['\"])(?=[^>]*value=['\"]([^'\"]+)['\"])[^>]*>",
     re.IGNORECASE,
 )
 _CSRF_JS = re.compile(
-    r"(?:csrfToken|csrf_token|_token)\\s*[:=]\\s*['\\"]([^'\\"]+)['\\"]",
+    r"(?:csrfToken|csrf_token|_token)\s*[:=]\s*['\"]([^'\"]+)['\"]",
     re.IGNORECASE,
 )
 
@@ -123,7 +123,7 @@ class DtekKyivClient:
                     name = getattr(cookie, "name", getattr(cookie, "key", ""))
                     value = getattr(cookie, "value", "")
                     if str(name).startswith("_csrf"):
-                        match = re.search(r'i:1;s:\\d+:"([^"]+)"', unquote(str(value)))
+                        match = re.search(r'i:1;s:\d+:"([^"]+)"', unquote(str(value)))
                         if match:
                             self._csrf = match.group(1)
                             return
@@ -226,7 +226,7 @@ class DtekKyivClient:
         return self._streets
 
     async def get_home_num(self, city: str, street: str) -> HomeNumResponse:
-        cache_key = f"{city}\\0{street}"
+        cache_key = f"{city}\0{street}"
         if cache_key not in self._home_cache:
             fields = [("city", city), ("street", street), ("updateFact", FORCE_UPDATE_FACT)]
             form: dict[str, str] = {"method": "getHomeNum"}
