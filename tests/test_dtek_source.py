@@ -42,9 +42,12 @@ _load_module("models")
 schedule = _load_module("schedule")
 dtek_source = _load_module("dtek_source")
 
+build_published_house_payload = dtek_source.build_published_house_payload
 consensus_slot_map = dtek_source.consensus_slot_map
 dtek_slots_to_schedule_slots = dtek_source.dtek_slots_to_schedule_slots
+merge_schedule_payloads = dtek_source.merge_schedule_payloads
 normalize_dtek_slot_map = dtek_source.normalize_dtek_slot_map
+schedule_update_timestamp = dtek_source.schedule_update_timestamp
 
 
 def _slots(default: str = "yes") -> dict[str, str]:
@@ -238,3 +241,116 @@ def test_day_summary_merges_only_exactly_adjacent_slots_of_same_type() -> None:
     )
 
     assert formatted == ["01:00–02:00", "02:30–03:00"]
+
+
+
+def test_house_response_is_combined_with_page_schedule_without_losing_address_data() -> None:
+    address_payload = {
+        "result": True,
+        "data": {
+            "16": {
+                "sub_type": "",
+                "sub_type_reason": ["GPV1.1"],
+                "type": "0",
+            }
+        },
+        "showCurSchedule": True,
+        "showTableSchedule": True,
+        "showTableFact": True,
+        "showTablePlan": False,
+        "showUserGroup": False,
+        "updateTimestamp": "12.12.2026 15:31",
+    }
+    page_schedule = {
+        "fact": {
+            "today": 1792184400,
+            "update": "12.12.2026 15:31",
+            "data": {
+                "1792184400": {
+                    "GPV1.1": {str(hour): ("no" if hour in (1, 2) else "yes") for hour in range(1, 25)}
+                }
+            },
+        },
+        "preset": {
+            "updateFact": "12.12.2026 15:31",
+            "data": {"GPV1.1": {"6": _slots()}},
+        },
+    }
+
+    combined, ambiguities = build_published_house_payload(address_payload, page_schedule)
+
+    assert combined["data"] == address_payload["data"]
+    assert combined["showCurSchedule"] is True
+    assert combined["fact"] == page_schedule["fact"]
+    # DTEK says the weekly plan table is not published. Do not expose it
+    # merely because it was embedded in page JavaScript.
+    assert "preset" not in combined
+    assert ambiguities == {"preset_publication": "weekly_schedule_unpublished"}
+
+    from dtek_client.models import HomeNumResponse
+
+    response = HomeNumResponse.model_validate(combined)
+    house = response.find_house("16")
+    assert house is not None
+    assert house.group_ids == ["GPV1.1"]
+    assert response.fact is not None
+    assert response.fact.get_group_for_date(response.fact.today_date, "GPV1.1") is not None
+    assert response.preset is None
+
+
+def test_unpublished_dtek_schedule_is_not_presented_as_current() -> None:
+    address_payload = {
+        "result": True,
+        "data": {"16": {"sub_type_reason": ["GPV1.1"]}},
+        "showCurSchedule": False,
+        "showTableSchedule": False,
+        "showTableFact": True,
+        "showTablePlan": True,
+    }
+    page_schedule = {
+        "fact": {"update": "12.12.2026 15:31", "data": {"day": {}}},
+        "preset": {"updateFact": "12.12.2026 15:31", "data": {"GPV1.1": {}}},
+    }
+
+    combined, ambiguities = build_published_house_payload(address_payload, page_schedule)
+
+    assert combined["data"] == address_payload["data"]
+    assert "fact" not in combined
+    assert "preset" not in combined
+    assert ambiguities == {"publication": "schedule_unpublished"}
+
+
+def test_unknown_publication_flags_fail_closed() -> None:
+    address_payload = {
+        "result": True,
+        "data": {"16": {"sub_type_reason": ["GPV1.1"]}},
+    }
+    combined, ambiguities = build_published_house_payload(
+        address_payload,
+        {"fact": {"data": {}}, "preset": {"data": {}}},
+    )
+    assert "fact" not in combined
+    assert "preset" not in combined
+    assert ambiguities == {"publication": "schedule_publication_unverified"}
+
+
+def test_schedule_delta_replaces_only_the_blocks_returned_by_dtek() -> None:
+    original = {
+        "fact": {"update": "12.12.2026 15:31", "data": {"old": {}}},
+        "preset": {"updateFact": "12.12.2026 15:31", "data": {"weekly": {}}},
+    }
+    delta = {"fact": {"update": "12.12.2026 18:03", "data": {"new": {}}}}
+    merged = merge_schedule_payloads(original, delta)
+
+    assert merged["fact"] == delta["fact"]
+    assert merged["preset"] == original["preset"]
+    assert schedule_update_timestamp(merged) == "12.12.2026 18:03"
+
+
+def test_fact_update_timestamp_has_priority_over_preset_update_fact() -> None:
+    assert schedule_update_timestamp(
+        {
+            "fact": {"update": "12.12.2026 18:03"},
+            "preset": {"updateFact": "12.12.2026 15:31"},
+        }
+    ) == "12.12.2026 18:03"
