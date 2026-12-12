@@ -28,10 +28,46 @@ def test_csrf_token_is_extracted_from_javascript_assignment() -> None:
     assert transport._csrf_from_html(html) == "token-789"
 
 
-def test_known_waf_interstitials_are_detected() -> None:
-    assert transport._is_challenge("<script>_Incapsula_Resource</script>")
-    assert transport._is_challenge("Request unsuccessful. Incapsula incident ID")
-    assert not transport._is_challenge('{"result": true, "streets": []}')
+def test_real_dtek_page_with_incapsula_script_is_not_misclassified() -> None:
+    html = (
+        '<html><head><meta name="csrf-token" content="token-123"></head>'
+        '<script src="/_Incapsula_Resource"></script>'
+        '<div id="DisconSchedule"></div></html>'
+    )
+    assert transport._looks_like_real_page(html)
+    assert not transport._is_protection_page(html)
+
+
+def test_real_dtek_page_with_schedule_marker_is_not_misclassified() -> None:
+    html = (
+        "<html><script src='/_Incapsula_Resource'></script>"
+        "<div id='DisconSchedule'>schedule</div></html>"
+    )
+    assert transport._looks_like_real_page(html)
+    assert not transport._is_protection_page(html)
+
+
+def test_incapsula_interstitial_without_real_page_markers_is_detected() -> None:
+    html = "<html><script>_Incapsula_Resource</script><body>checking</body></html>"
+    assert not transport._looks_like_real_page(html)
+    assert transport._is_protection_page(html)
+
+
+def test_hard_incident_page_is_detected() -> None:
+    html = "Request unsuccessful. Incapsula incident ID: abc123"
+    assert transport._is_protection_page(html)
+
+
+def test_non_html_ajax_payload_is_not_misclassified() -> None:
+    assert not transport._is_protection_page('{"result": true, "streets": []}')
+
+
+def test_chrome_targets_match_supported_curl_profiles() -> None:
+    assert transport._candidate_browser_targets()
+    assert all(
+        target.startswith("chrome")
+        for target in transport._candidate_browser_targets()
+    )
 
 
 def test_transport_errors_remain_compatible_with_dtek_client_errors() -> None:
