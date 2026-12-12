@@ -65,3 +65,8 @@ The CI workflow runs Home Assistant's `hassfest`, HACS validation, and unit test
 ### DTEK schedule slot format
 
 DTEK returns 24 hourly cells (keys 1–24), not 48 half-hour cells. The values `first`/`second` and `mfirst`/`msecond` represent the first/second half-hour within an hourly cell; the converter preserves those 30-minute boundaries.
+
+
+### Address mode and internal DTEK feeder IDs
+
+In address mode, the configured street and house determine the schedule. DTEK's address response also assigns an internal feeder identifier (for example, `GPV1.1`) which the API uses to retrieve the schedule data. This identifier is retained only as a diagnostic attribute; the user-facing schedule source is shown as `By address` and the diagnostic entity is categorized as diagnostic.
