@@ -145,7 +145,12 @@ def build_published_house_payload(
     schedule blocks come from the same page's DisconSchedule objects or the
     subsequent checkDisconUpdate delta. Hidden/unpublished blocks are removed.
     """
-    result = merge_schedule_payloads(schedule_payload, address_payload)
+    result: dict[str, Any] = deepcopy(dict(address_payload))
+    if isinstance(schedule_payload, Mapping):
+        for key in ("fact", "preset"):
+            value = schedule_payload.get(key)
+            if isinstance(value, Mapping):
+                result[key] = deepcopy(dict(value))
     ambiguities: dict[str, str] = {}
 
     if result.get("showCurSchedule") is not True or result.get("showTableSchedule") is not True:
