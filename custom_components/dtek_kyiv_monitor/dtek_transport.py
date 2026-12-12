@@ -10,11 +10,20 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 import re
 from typing import Any
 from urllib.parse import unquote
 
 from curl_cffi.requests import AsyncSession
+
+try:
+    from curl_cffi import BrowserType
+except ImportError:  # pragma: no cover - compatibility with older curl_cffi layouts
+    try:
+        from curl_cffi.requests import BrowserType
+    except ImportError:  # pragma: no cover
+        BrowserType = None
 from dtek_client import DtekClientError
 from dtek_client.const import FORCE_UPDATE_FACT
 from dtek_client.models import HomeNumResponse, StreetSuggestion
@@ -25,13 +34,10 @@ _BASE_URL = "https://www.dtek-kem.com.ua"
 _PAGE_URL = f"{_BASE_URL}/ua/shutdowns"
 _AJAX_URL = f"{_BASE_URL}/ua/ajax"
 _TIMEOUT = 20
-_WAF_MARKERS = (
-    "_Incapsula_Resource",
-    "Request unsuccessful",
-    "Incapsula incident ID",
-    "Pardon our interruption",
-    "DDoS-Guard",
-)
+_PREFERRED_TARGETS = ("chrome136", "chrome131", "chrome124", "chrome120")
+_IMPERSONATE_FALLBACK = "chrome120"
+_PAGE_RETRY_DELAYS = (0.0, 2.0, 8.0)
+_RETRY_JITTER = 0.5
 _CSRF_META = re.compile(
     r"<meta\b[^>]*(?:name=['\"]csrf-token['\"]|csrf-token)[^>]*>",
     re.IGNORECASE,
@@ -64,9 +70,47 @@ def _csrf_from_html(html: str) -> str | None:
     return None
 
 
-def _is_challenge(text: str) -> bool:
-    lowered = text.casefold()
-    return any(marker.casefold() in lowered for marker in _WAF_MARKERS)
+def _looks_like_real_page(html: str) -> bool:
+    """A real DTEK page may itself contain Incapsula scripts."""
+    return "DisconSchedule" in html or _csrf_from_html(html) is not None
+
+
+def _is_protection_page(html: str) -> bool:
+    """Detect a WAF interstitial without misclassifying the real DTEK page."""
+    # DTEK Monitor checks for real-page markers before generic WAF strings.
+    if _looks_like_real_page(html):
+        return False
+    lowered = html.casefold()
+    compact = lowered.replace(" ", "")
+    if "incapsula" in lowered or "_incapsula_resource" in lowered:
+        return True
+    if "ddos-guard" in lowered or "check.ddos-guard.net" in lowered:
+        return True
+    if "noindex" in lowered and "nofollow" in lowered and "height:100%" in compact:
+        return True
+    if "request unsuccessful" in lowered and "incident id" in lowered:
+        return True
+    if "pardon our interruption" in lowered:
+        return True
+    return False
+
+
+def _supported_browser_targets() -> set[str]:
+    """Return Chrome impersonation profiles supported by installed curl_cffi."""
+    if BrowserType is None:
+        return {_IMPERSONATE_FALLBACK}
+    return {
+        str(browser.value)
+        for browser in BrowserType
+        if re.fullmatch(r"chrome\\d+", str(browser.value))
+    }
+
+
+def _candidate_browser_targets() -> list[str]:
+    """Prefer recent Chrome profiles while respecting installed curl_cffi."""
+    supported = _supported_browser_targets()
+    targets = [target for target in _PREFERRED_TARGETS if target in supported]
+    return targets or [_IMPERSONATE_FALLBACK]
 
 
 class DtekKyivClient:
@@ -75,18 +119,54 @@ class DtekKyivClient:
     def __init__(self) -> None:
         self._session: AsyncSession | None = None
         self._csrf: str | None = None
+        self._browser_targets = _candidate_browser_targets()
+        self._browser_target_index = 0
         self._streets: list[StreetSuggestion] | None = None
         self._home_cache: dict[str, HomeNumResponse] = {}
+
+    @property
+    def impersonate_target(self) -> str:
+        """Current browser TLS/HTTP fingerprint."""
+        return self._browser_targets[self._browser_target_index]
 
     async def _get_session(self) -> AsyncSession:
         if self._session is None:
             self._session = AsyncSession(
-                impersonate="chrome136",
+                impersonate=self.impersonate_target,
                 headers={
                     "Accept-Language": "uk-UA,uk;q=0.9,en-US;q=0.8,en;q=0.7",
                 },
             )
         return self._session
+
+    async def _recycle_connection(self) -> AsyncSession:
+        """Reconnect while retaining cookies from the WAF/browser handshake."""
+        cookies = list(self._session.cookies.jar) if self._session is not None else []
+        if self._session is not None:
+            await self._session.close()
+            self._session = None
+        session = await self._get_session()
+        for cookie in cookies:
+            session.cookies.jar.set_cookie(cookie)
+        return session
+
+    async def _switch_browser_target(self) -> bool:
+        """Try another supported Chrome fingerprint after a transport failure."""
+        if self._browser_target_index + 1 >= len(self._browser_targets):
+            return False
+        cookies = list(self._session.cookies.jar) if self._session is not None else []
+        if self._session is not None:
+            await self._session.close()
+            self._session = None
+        self._browser_target_index += 1
+        session = await self._get_session()
+        for cookie in cookies:
+            session.cookies.jar.set_cookie(cookie)
+        _LOGGER.warning(
+            "DTEK transport error; switched browser profile to %s",
+            self.impersonate_target,
+        )
+        return True
 
     async def close(self) -> None:
         if self._session is not None:
@@ -95,49 +175,85 @@ class DtekKyivClient:
         self._csrf = None
 
     async def _refresh_page_session(self) -> None:
-        """Load the public shutdowns page and refresh browser cookies/CSRF."""
+        """Load DTEK's shutdowns page, retaining WAF cookies between retries."""
         session = await self._get_session()
         last_text = ""
-        for attempt, delay in enumerate((0, 2, 6), start=1):
-            if delay:
-                await asyncio.sleep(delay)
+        for attempt, base_delay in enumerate(_PAGE_RETRY_DELAYS, start=1):
+            if base_delay:
+                await asyncio.sleep(
+                    base_delay * random.uniform(1 - _RETRY_JITTER, 1 + _RETRY_JITTER)
+                )
+            headers = {"Accept": "text/html,application/xhtml+xml"}
+            if attempt > 1:
+                headers["Sec-Fetch-Site"] = "same-origin"
+                headers["Referer"] = _PAGE_URL
             try:
                 response = await session.get(
                     _PAGE_URL,
-                    headers={"Accept": "text/html,application/xhtml+xml"},
+                    headers=headers,
                     timeout=_TIMEOUT,
                     allow_redirects=True,
                 )
             except Exception as err:
+                if attempt < len(_PAGE_RETRY_DELAYS):
+                    if not await self._switch_browser_target():
+                        session = await self._recycle_connection()
+                    else:
+                        session = await self._get_session()
+                    continue
                 raise DtekTransportError(
                     f"Could not load DTEK session page: {type(err).__name__}: {err}"
                 ) from err
+
             last_text = response.text
-            if response.status_code == 200 and not _is_challenge(last_text):
+            if response.status_code == 429 or response.status_code >= 500:
+                raise DtekTransportError(
+                    f"DTEK shutdowns page returned HTTP {response.status_code}"
+                )
+
+            # A real DTEK page can embed _Incapsula_Resource. Check for
+            # DisconSchedule/CSRF first; only then classify it as a WAF page.
+            if not _is_protection_page(last_text) and response.status_code == 200:
                 token = _csrf_from_html(last_text)
                 if token:
                     self._csrf = token
                     return
-                # Some Yii2 builds expose the token only through the cookie.
+
+                # Some Yii2 builds expose the token only through the signed cookie.
                 for cookie in session.cookies.jar:
                     name = getattr(cookie, "name", getattr(cookie, "key", ""))
                     value = getattr(cookie, "value", "")
                     if str(name).startswith("_csrf"):
-                        match = re.search(r'i:1;s:\d+:"([^"]+)"', unquote(str(value)))
+                        match = re.search(r'i:1;s:\\d+:"([^"]+)"', unquote(str(value)))
                         if match:
                             self._csrf = match.group(1)
                             return
+
                 raise DtekTransportError(
-                    "DTEK session page loaded but no Yii2 CSRF token was found"
+                    "DTEK shutdowns page loaded but no Yii2 CSRF token was found "
+                    f"(body length: {len(last_text)})"
                 )
+
             _LOGGER.debug(
-                "DTEK session page challenge/status=%s attempt=%s/3",
+                "DTEK WAF challenge (HTTP %s, attempt %s/%s, bytes=%s, profile=%s)",
                 response.status_code,
                 attempt,
+                len(_PAGE_RETRY_DELAYS),
+                len(last_text),
+                self.impersonate_target,
             )
+            if attempt < len(_PAGE_RETRY_DELAYS):
+                session = await self._recycle_connection()
+
+        lowered = last_text.casefold()
+        if "incident id" in lowered or "request unsuccessful" in lowered:
+            if self._session is not None:
+                await self._session.close()
+                self._session = None
         raise DtekTransportError(
             "DTEK browser session is still blocked by anti-bot protection "
-            f"after 3 attempts (HTTP response body length: {len(last_text)})"
+            f"after {len(_PAGE_RETRY_DELAYS)} attempts "
+            f"(HTTP response body length: {len(last_text)})"
         )
 
     async def _post(self, form: dict[str, str], *, retry_auth: bool = True) -> dict[str, Any]:
@@ -169,7 +285,7 @@ class DtekKyivClient:
             ) from err
 
         body = response.text
-        if _is_challenge(body):
+        if _is_protection_page(body):
             _LOGGER.warning(
                 "DTEK AJAX returned an anti-bot challenge (HTTP %s); refreshing browser session",
                 response.status_code,
