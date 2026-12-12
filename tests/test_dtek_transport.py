@@ -165,3 +165,29 @@ def test_check_update_merges_only_returned_schedule_blocks() -> None:
         assert client.consume_schedule_update() is None
 
     asyncio.run(run())
+
+
+
+def test_check_update_propagates_publication_flags_without_caching_them_as_schedule() -> None:
+    import asyncio
+
+    async def run() -> None:
+        client = transport.DtekKyivClient()
+
+        async def fake_post(form, *, require_result=True):
+            return {
+                "result": True,
+                "fact": {"update": "12.12.2026 18:03", "data": {}},
+                "showTableFact": False,
+            }
+
+        client._post = fake_post
+        delta = await client.check_update("12.12.2026 15:31")
+
+        assert delta is not None
+        assert delta["showTableFact"] is False
+        assert client.get_schedule_data() == {
+            "fact": {"update": "12.12.2026 18:03", "data": {}}
+        }
+
+    asyncio.run(run())
