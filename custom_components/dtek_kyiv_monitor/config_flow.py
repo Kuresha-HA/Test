@@ -59,6 +59,7 @@ def _normal_text(value: str) -> str:
     """Normalize address text for stable identifiers."""
     return " ".join(value.casefold().replace("ё", "е").split())
 
+
 DTEK_SITE_KEY = "kem"
 DTEK_REGION_ID = 25
 DTEK_PROVIDER_ID = 902
@@ -196,7 +197,11 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(
                         "street",
-                        default=self._street if self._street in streets else None,
+                        **(
+                            {"default": self._street}
+                            if self._street in streets
+                            else {}
+                        ),
                     ): self._combo_select(streets),
                 }
             ),
@@ -260,7 +265,11 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(
                         "house",
-                        default=self._house if self._house in houses else None,
+                        **(
+                            {"default": self._house}
+                            if self._house in houses
+                            else {}
+                        ),
                     ): self._combo_select(self._house_candidates),
                 }
             ),
