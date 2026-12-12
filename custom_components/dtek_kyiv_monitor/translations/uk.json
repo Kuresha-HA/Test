@@ -1,0 +1,159 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Додати DTEK Kyiv Monitor",
+        "description": "Введіть назву вулиці та номер будинку так, як вони вказані в адресному довіднику ДТЕК Київ.",
+        "data": {
+          "street": "Назва вулиці",
+          "house": "Номер будинку"
+        }
+      },
+      "confirm": {
+        "title": "Підтвердження адреси ДТЕК",
+        "description": "Адреса: {address}\nІдентифікатори ліній ДТЕК: {lines}\n{line_note}",
+        "data": {
+          "title": "Назва інтеграції"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Не вдалося підключитися до сервісу графіків ДТЕК Київ.",
+      "invalid_address": "Вкажіть і назву вулиці, і номер будинку.",
+      "street_not_found": "Вулицю не знайдено в довіднику ДТЕК. Вкажіть офіційну назву.",
+      "street_ambiguous": "Знайдено кілька вулиць. Введіть повну офіційну назву.",
+      "house_not_found": "Номер будинку не знайдено на цій вулиці в довіднику ДТЕК.",
+      "house_ambiguous": "Номер будинку збігається з кількома записами. Вкажіть точне написання.",
+      "house_not_scheduled": "Адресу знайдено, але ДТЕК поки не призначив їй лінію відключень."
+    },
+    "abort": {
+      "already_configured": "This DTEK address is already configured."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "address": "За адресою (рекомендовано — автооновлення ID та черги)",
+        "group": "За номером черги (напр. 46.1)"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Налаштування DTEK Kyiv Monitor",
+        "data": {
+          "scan_interval": "Інтервал опитування графіка (хвилини)",
+          "preserve_schedule_on_emergency": "Зберігати останній відомий графік під час аварійних відключень"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "electricity": {
+        "name": "Електроенергія за графіком",
+        "state": {
+          "normal": "Світло є (за графіком)",
+          "outage": "Відключення (за графіком)",
+          "emergency": "Екстрені відключення",
+          "no_outages": "Без відключень",
+          "unknown": "Невідомо"
+        }
+      },
+      "group": {
+        "name": "Лінії живлення ДТЕК"
+      },
+      "next_planned_outage": {
+        "name": "Наступне планове відключення"
+      },
+      "next_connectivity": {
+        "name": "Очікуване включення"
+      },
+      "next_probable_outage": {
+        "name": "Наступне можливе відключення (сіра зона)"
+      },
+      "minutes_to_outage": {
+        "name": "Хвилин до відключення"
+      },
+      "minutes_to_connectivity": {
+        "name": "Хвилин до включення"
+      },
+      "status_today": {
+        "name": "Статус графіка на сьогодні",
+        "state": {
+          "schedule_applies": "Діє графік",
+          "no_outages": "Без відключень",
+          "waiting_for_schedule": "Очікується графік",
+          "emergency_shutdowns": "Екстрені відключення",
+          "unknown": "Невідомо"
+        }
+      },
+      "status_tomorrow": {
+        "name": "Статус графіка на завтра",
+        "state": {
+          "schedule_applies": "Діє графік",
+          "no_outages": "Без відключень",
+          "waiting_for_schedule": "Очікується графік",
+          "emergency_shutdowns": "Екстрені відключення",
+          "unknown": "Невідомо"
+        }
+      },
+      "schedule_today": {
+        "name": "Графік на сьогодні"
+      },
+      "schedule_tomorrow": {
+        "name": "Графік на завтра"
+      },
+      "total_outage_today": {
+        "name": "Тривалість відключень на сьогодні"
+      },
+      "total_outage_tomorrow": {
+        "name": "Тривалість відключень на завтра"
+      },
+      "schedule_updated_on": {
+        "name": "Останнє оновлення графіка"
+      },
+      "connection": {
+        "name": "З'єднання з API ДТЕК Київ",
+        "state": {
+          "ok": "В нормі",
+          "degraded": "Тимчасовий збій (кеш)",
+          "error": "Помилка (кеш)"
+        }
+      }
+    },
+    "binary_sensor": {
+      "power_scheduled": {
+        "name": "Наявність світла за графіком"
+      },
+      "emergency_outages": {
+        "name": "Екстрені відключення"
+      }
+    },
+    "calendar": {
+      "planned_outages": {
+        "name": "Календар планових відключень"
+      },
+      "probable_outages": {
+        "name": "Календар можливих відключень (сіра зона)"
+      }
+    },
+    "button": {
+      "refresh_schedule": {
+        "name": "Оновити графік зараз"
+      },
+      "recheck_address": {
+        "name": "Повторно перевірити адресу та лінії ДТЕК"
+      }
+    },
+    "image": {
+      "schedule_today_image": {
+        "name": "Графік картинкою на сьогодні"
+      },
+      "schedule_tomorrow_image": {
+        "name": "Графік картинкою на завтра"
+      }
+    }
+  }
+}

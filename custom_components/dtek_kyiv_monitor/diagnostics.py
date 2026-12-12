@@ -1,4 +1,4 @@
-"""Diagnostics support for Yasno Monitor."""
+"""Diagnostics support for DTEK Kyiv Monitor."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: YasnoMonitorConfigEntry,
 ) -> dict[str, Any]:
-    """Return diagnostics for a Yasno Monitor config entry."""
+    """Return diagnostics for a DTEK Kyiv Monitor config entry."""
     coordinator = entry.runtime_data
     snap = coordinator.data
     return {
@@ -23,6 +23,9 @@ async def async_get_config_entry_diagnostics(
             "options": dict(entry.options),
         },
         "health": {
+            "source": coordinator.source_name,
+            "dtek_line_ids": list(coordinator.house_group_ids),
+            "schedule_ambiguities": dict(coordinator.schedule_ambiguities),
             "connection_status": coordinator.connection_status,
             "consecutive_failures": coordinator.consecutive_failures,
             "last_error": coordinator.last_error,
@@ -40,6 +43,7 @@ async def async_get_config_entry_diagnostics(
             "previous_group": coordinator.previous_group,
         },
         "snapshot": {
+            "schedule_source": coordinator.source_name,
             "group": snap.group if snap else None,
             "electricity_state": snap.electricity_state if snap else None,
             "status_today": snap.status_today if snap else None,

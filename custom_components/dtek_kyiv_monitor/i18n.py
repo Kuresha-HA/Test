@@ -18,17 +18,18 @@ def resolve_lang(language: str | None) -> str:
 TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "waiting_for_schedule": "Waiting for schedule",
+        "possible_outages": "Possible outage",
         "emergency_shutdowns": "Emergency shutdowns",
         "no_outages": "No outages",
         "no_data": "No data",
         "mode_address_model": "{provider} (By address)",
         "mode_group_model": "{provider} (Queue {group})",
         "group_label": "Queue {group}",
-        "cal_planned_summary": "Power outage (Queue {group})",
-        "cal_planned_desc": "Planned outage • {address}",
-        "cal_probable_summary": "Probable outage (Queue {group})",
-        "cal_probable_desc": "Weekly probable outage slot • {address}",
-        "notify_group_title": "Yasno Monitor: Queue changed",
+        "cal_planned_summary": "Power outage",
+        "cal_planned_desc": "DTEK confirmed outage • {address}",
+        "cal_probable_summary": "Possible outage (weekly preset)",
+        "cal_probable_desc": "DTEK weekly preset • {address}",
+        "notify_group_title": "DTEK Kyiv Monitor: line assignment changed",
         "notify_group_body": (
             "Outage queue for **{address}** was automatically updated: "
             "**{old_group}** ➡️ **{new_group}**.\n\n"
@@ -37,17 +38,18 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "uk": {
         "waiting_for_schedule": "Очікуємо графік",
+        "possible_outages": "Можливе відключення",
         "emergency_shutdowns": "Екстрені відключення",
         "no_outages": "Без відключень",
         "no_data": "Немає даних",
         "mode_address_model": "{provider} (За адресою)",
         "mode_group_model": "{provider} (Черга {group})",
         "group_label": "Черга {group}",
-        "cal_planned_summary": "Відключення світла (Черга {group})",
-        "cal_planned_desc": "Планове відключення • {address}",
-        "cal_probable_summary": "Можливе відключення (Черга {group})",
-        "cal_probable_desc": "Можливе відключення (сіра зона) • {address}",
-        "notify_group_title": "Yasno Monitor: змінилась черга",
+        "cal_planned_summary": "Підтверджене відключення світла",
+        "cal_planned_desc": "Підтверджене відключення ДТЕК • {address}",
+        "cal_probable_summary": "Попередній графік відключення",
+        "cal_probable_desc": "Тижневий попередній графік ДТЕК • {address}",
+        "notify_group_title": "DTEK Kyiv Monitor: змінено лінію живлення",
         "notify_group_body": (
             "Для адреси **{address}** чергу відключень автоматично оновлено: "
             "**{old_group}** ➡️ **{new_group}**.\n\n"
@@ -56,17 +58,18 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "ru": {
         "waiting_for_schedule": "Ожидается график",
+        "possible_outages": "Возможное отключение",
         "emergency_shutdowns": "Экстренные отключения",
         "no_outages": "Без отключений",
         "no_data": "Нет данных",
         "mode_address_model": "{provider} (По адресу)",
         "mode_group_model": "{provider} (Очередь {group})",
         "group_label": "Очередь {group}",
-        "cal_planned_summary": "Отключение света (Очередь {group})",
-        "cal_planned_desc": "Плановое отключение • {address}",
-        "cal_probable_summary": "Возможное отключение (Очередь {group})",
-        "cal_probable_desc": "Возможное отключение (серая зона) • {address}",
-        "notify_group_title": "Yasno Monitor: изменилась очередь",
+        "cal_planned_summary": "Подтверждённое отключение света",
+        "cal_planned_desc": "Подтверждённое отключение ДТЭК • {address}",
+        "cal_probable_summary": "Предварительный график отключения",
+        "cal_probable_desc": "Недельный предварительный график ДТЭК • {address}",
+        "notify_group_title": "DTEK Kyiv Monitor: изменилась линия питания",
         "notify_group_body": (
             "Для адреса **{address}** очередь отключений автоматически обновлена: "
             "**{old_group}** ➡️ **{new_group}**.\n\n"

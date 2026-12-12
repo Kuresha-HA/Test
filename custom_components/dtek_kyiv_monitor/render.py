@@ -120,7 +120,7 @@ _TILE_STYLE_EMERGENCY: dict[str, dict[str, Any]] = {
 _RENDER_STRINGS: dict[str, dict[str, Any]] = {
     "uk": {
         "header": "Графік • {day}, {date}",
-        "queue": "Черга {group}",
+        "queue": "За адресою",
         "today": "Сьогодні",
         "tomorrow": "Завтра",
         "emergency_banner": "Екстрені відключення — графік не діє",
@@ -142,7 +142,7 @@ _RENDER_STRINGS: dict[str, dict[str, Any]] = {
     },
     "ru": {
         "header": "График • {day}, {date}",
-        "queue": "Очередь {group}",
+        "queue": "По адресу",
         "today": "Сегодня",
         "tomorrow": "Завтра",
         "emergency_banner": "Экстренные отключения — график не действует",
@@ -164,7 +164,7 @@ _RENDER_STRINGS: dict[str, dict[str, Any]] = {
     },
     "en": {
         "header": "Schedule • {day}, {date}",
-        "queue": "Queue {group}",
+        "queue": "By address",
         "today": "Today",
         "tomorrow": "Tomorrow",
         "emergency_banner": "Emergency shutdowns — schedule suspended",

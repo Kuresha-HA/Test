@@ -20,8 +20,6 @@ from homeassistant.helpers.typing import StateType
 
 from . import YasnoMonitorConfigEntry
 from .const import (
-    CONF_HOUSE_ID,
-    CONF_STREET_ID,
     STATE_CONNECTION_DEGRADED,
     STATE_CONNECTION_ERROR,
     STATE_CONNECTION_OK,
@@ -57,7 +55,7 @@ def _electricity_attrs(
 ) -> dict[str, Any]:
     if snap is None:
         return {}
-    attrs: dict[str, Any] = {"group": snap.group}
+    attrs: dict[str, Any] = {"schedule_source": coordinator.source_name}
     if snap.current_planned_event is not None:
         attrs["event_type"] = snap.current_planned_event.event_type
         attrs["event_start"] = snap.current_planned_event.start.isoformat()
@@ -69,16 +67,14 @@ def _group_attrs(
     coordinator: YasnoMonitorCoordinator,
     snap: ScheduleSnapshot | None,
 ) -> dict[str, Any]:
-    data = coordinator.config_entry.data
     return {
         "mode": coordinator.mode,
         "region": coordinator.region_name,
         "provider": coordinator.provider_name,
         "address": coordinator.formatted_address,
-        "street_id": data.get(CONF_STREET_ID),
-        "house_id": data.get(CONF_HOUSE_ID),
-        "previous_group": coordinator.previous_group,
-        "address_auto_heals": coordinator.address_auto_heals,
+        "schedule_source": coordinator.source_name,
+        "dtek_line_ids": list(coordinator.house_group_ids),
+        "schedule_ambiguities": dict(coordinator.schedule_ambiguities),
         "last_address_check": (
             coordinator.last_address_check.isoformat()
             if coordinator.last_address_check
@@ -94,7 +90,7 @@ def _schedule_today_attrs(
     if snap is None:
         return {}
     return {
-        "group": snap.group,
+        "schedule_source": coordinator.source_name,
         "slots": snap.slots_today_formatted,
         "slots_count": len(snap.slots_today_formatted),
         "total_outage_hours": snap.total_outage_today_hours,
@@ -109,7 +105,7 @@ def _schedule_tomorrow_attrs(
     if snap is None:
         return {}
     return {
-        "group": snap.group,
+        "schedule_source": coordinator.source_name,
         "slots": snap.slots_tomorrow_formatted,
         "slots_count": len(snap.slots_tomorrow_formatted),
         "total_outage_hours": snap.total_outage_tomorrow_hours,
@@ -162,7 +158,7 @@ SENSORS: tuple[YasnoMonitorSensorDescription, ...] = (
         key="group",
         translation_key="group",
         icon="mdi:home-lightning-bolt-outline",
-        value_fn=lambda c, s: s.group if s else c.group,
+        value_fn=lambda c, s: ", ".join(c.house_group_ids) if c.house_group_ids else c.group,
         attrs_fn=_group_attrs,
         uses_coordinator_directly=True,
     ),

@@ -1,12 +1,12 @@
-"""Constants for Yasno Monitor integration."""
+"""Constants for DTEK Kyiv Monitor integration."""
 
 from __future__ import annotations
 
 from typing import Final
 from zoneinfo import ZoneInfo
 
-DOMAIN: Final = "yasno_monitor"
-NAME: Final = "Yasno Monitor"
+DOMAIN: Final = "dtek_kyiv_monitor"
+NAME: Final = "DTEK Kyiv Monitor"
 
 # Timezone
 UA_TZ: Final = ZoneInfo("Europe/Kyiv")
@@ -49,7 +49,7 @@ PROBABLE_REFRESH_SECONDS: Final = 3600
 REQUEST_TIMEOUT_SECONDS: Final = 20
 
 # Events
-EVENT_GROUP_CHANGED: Final = "yasno_monitor_group_changed"
+EVENT_GROUP_CHANGED: Final = "dtek_kyiv_monitor_line_changed"
 
 # Services
 SERVICE_EXPORT_SCHEDULE_IMAGE: Final = "export_schedule_image"

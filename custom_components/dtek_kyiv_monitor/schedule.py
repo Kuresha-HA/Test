@@ -176,6 +176,8 @@ def _build_day_summary(
 
     if day_status == STATE_STATUS_EMERGENCY_SHUTDOWNS and not definite:
         return tr(lang, "emergency_shutdowns"), [], None, []
+    if not definite and any(s.slot_type == EVENT_POSSIBLE for s in slots):
+        return tr(lang, "possible_outages"), [], 0.0, half_hours or (["on"] * 48)
     if day_status == STATE_STATUS_NO_OUTAGES or not definite:
         return tr(lang, "no_outages"), [], 0.0, half_hours or (["on"] * 48)
 
@@ -403,12 +405,20 @@ def compute_snapshot(
 
     # Electricity & binary power status
     has_slots = bool(_parse_slots((today_slot_block or {}).get("slots")))
+    current_slot_index = now_ua.hour * 2 + (now_ua.minute // 30)
+    current_slot_possible = (
+        len(today_48) == 48 and today_48[current_slot_index] == "possible"
+    )
     if is_emergency:
         electricity_state = STATE_ELECTRICITY_EMERGENCY
         power_scheduled: bool | None = (current_planned is None) if has_slots else None
     elif current_planned is not None:
         electricity_state = STATE_ELECTRICITY_OUTAGE
         power_scheduled = False
+    elif current_slot_possible:
+        # A possible/uncertain slot is not proof that power is available.
+        electricity_state = STATE_ELECTRICITY_UNKNOWN
+        power_scheduled = None
     elif status_today == STATE_STATUS_NO_OUTAGES:
         electricity_state = STATE_ELECTRICITY_NO_OUTAGES
         power_scheduled = True

@@ -2,96 +2,32 @@
   "config": {
     "step": {
       "user": {
-        "title": "Select Region",
-        "description": "Choose your region to connect to the Yasno API.",
+        "title": "Add DTEK Kyiv Monitor",
+        "description": "Enter the street and building number as listed in the DTEK Kyiv address directory.",
         "data": {
-          "region_id": "Region"
-        }
-      },
-      "provider": {
-        "title": "Select Provider",
-        "description": "Choose your electricity distribution operator (DSO).",
-        "data": {
-          "provider_id": "Provider"
-        }
-      },
-      "mode": {
-        "title": "Tracking Mode",
-        "description": "Address mode automatically re-resolves Yasno IDs and updates your queue if DTEK reassigns your building.",
-        "data": {
-          "mode": "Mode"
-        }
-      },
-      "city_search": {
-        "title": "Search Settlement",
-        "description": "Enter part of your city or village name.",
-        "data": {
-          "city_query": "Settlement name"
-        }
-      },
-      "city_select": {
-        "title": "Select Settlement",
-        "description": "Pick your settlement from the search results.",
-        "data": {
-          "city_id": "Settlement"
-        }
-      },
-      "street_search": {
-        "title": "Search Street",
-        "description": "Enter part of your street name in Ukrainian (e.g. Григоренка).",
-        "data": {
-          "street_query": "Street name"
-        }
-      },
-      "street_select": {
-        "title": "Select Street",
-        "description": "Choose your exact street.",
-        "data": {
-          "street_id": "Street"
-        }
-      },
-      "house_search": {
-        "title": "Search House Number",
-        "description": "Enter your building number on {street} (e.g. 16).",
-        "data": {
-          "house_query": "House number"
-        }
-      },
-      "house_select": {
-        "title": "Select House",
-        "description": "Pick your exact house number on {street}.",
-        "data": {
-          "house_id": "House"
+          "street": "Street name",
+          "house": "House number"
         }
       },
       "confirm": {
-        "title": "Confirm Address & Queue",
-        "description": "Address: {address}\nProvider: {provider}\nResolved queue: {group}",
+        "title": "Confirm DTEK address",
+        "description": "Address: {address}\nDTEK line identifiers: {lines}\n{line_note}",
         "data": {
-          "title": "Integration name"
-        }
-      },
-      "group": {
-        "title": "Select Queue",
-        "description": "Choose your outage queue manually.",
-        "data": {
-          "group": "Queue",
           "title": "Integration name"
         }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to Yasno API. Check your internet connection.",
-      "city_not_found": "No matching settlement found. Try another query.",
-      "street_not_found": "No matching street found. Try a shorter fragment in Ukrainian.",
-      "house_not_found": "No matching house number found on this street.",
-      "unknown": "Unexpected error."
+      "cannot_connect": "Could not connect to the DTEK Kyiv schedule service.",
+      "invalid_address": "Enter both a street name and a house number.",
+      "street_not_found": "Street not found in the DTEK address directory. Use its official spelling.",
+      "street_ambiguous": "Several DTEK streets match this name. Enter the full official street name.",
+      "house_not_found": "House number not found on this DTEK street.",
+      "house_ambiguous": "House number matches more than one DTEK entry. Use the exact spelling.",
+      "house_not_scheduled": "The address was found, but DTEK has not assigned it an outage line."
     },
     "abort": {
-      "cannot_connect": "Could not connect to Yasno API.",
-      "no_groups": "No queues found for the selected provider.",
-      "already_configured": "This address or queue is already configured.",
-      "reconfigure_successful": "Configuration updated cleanly without breaking entity IDs."
+      "already_configured": "This DTEK address is already configured."
     }
   },
   "selector": {
@@ -105,12 +41,10 @@
   "options": {
     "step": {
       "init": {
-        "title": "Yasno Monitor Options",
+        "title": "DTEK Kyiv Monitor options",
         "data": {
           "scan_interval": "Schedule polling interval (minutes)",
-          "address_check_interval": "Address & queue verification interval (hours)",
-          "preserve_schedule_on_emergency": "Preserve last schedule during emergency shutdowns",
-          "notify_group_change": "Create Home Assistant notification when queue changes"
+          "preserve_schedule_on_emergency": "Keep the last known schedule during emergency shutdowns"
         }
       }
     }
@@ -128,7 +62,7 @@
         }
       },
       "group": {
-        "name": "Power queue"
+        "name": "DTEK supply lines"
       },
       "next_planned_outage": {
         "name": "Next planned outage"
@@ -181,7 +115,7 @@
         "name": "Last schedule update"
       },
       "connection": {
-        "name": "Yasno API connection",
+        "name": "DTEK Kyiv connection",
         "state": {
           "ok": "OK",
           "degraded": "Degraded (using cache)",
@@ -210,7 +144,7 @@
         "name": "Refresh schedule now"
       },
       "recheck_address": {
-        "name": "Recheck address & queue"
+        "name": "Recheck DTEK address and line assignment"
       }
     },
     "image": {

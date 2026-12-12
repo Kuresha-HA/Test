@@ -1,0 +1,12 @@
+{
+  "domain": "dtek_kyiv_monitor",
+  "name": "DTEK Kyiv Monitor",
+  "codeowners": ["@Kuresha-HA"],
+  "config_flow": true,
+  "documentation": "https://github.com/Kuresha-HA/Test",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Kuresha-HA/Test/issues",
+  "requirements": ["dtek-blackout-client==0.2.1"],
+  "version": "1.2.0"
+}

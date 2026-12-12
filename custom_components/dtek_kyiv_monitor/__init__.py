@@ -1,4 +1,4 @@
-"""The Yasno Monitor integration."""
+"""The DTEK Kyiv Monitor integration."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def _write_atomic(target_path: str, payload: bytes) -> None:
     dst = Path(target_path)
     dst.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
-        prefix=".yasno_", suffix=".tmp", dir=str(dst.parent)
+        prefix=".dtek_", suffix=".tmp", dir=str(dst.parent)
     )
     try:
         with os.fdopen(fd, "wb") as handle:
@@ -78,7 +78,7 @@ def _write_atomic(target_path: str, payload: bytes) -> None:
 
 
 def _register_services(hass: HomeAssistant) -> None:
-    """Register Yasno Monitor domain services once."""
+    """Register DTEK Kyiv Monitor domain services once."""
     if hass.services.has_service(DOMAIN, SERVICE_EXPORT_SCHEDULE_IMAGE):
         return
 
@@ -109,10 +109,10 @@ def _register_services(hass: HomeAssistant) -> None:
                     break
 
         if target_entry is None or getattr(target_entry, "runtime_data", None) is None:
-            raise HomeAssistantError("No loaded Yasno Monitor config entry found")
+            raise HomeAssistantError("No loaded DTEK Kyiv Monitor config entry found")
 
         raw_path = str(
-            call.data.get("path") or f"/media/yasno_schedule_{day}.png"
+            call.data.get("path") or f"/media/dtek_schedule_{day}.png"
         ).strip()
         abs_path = _is_allowed_export_path(hass, raw_path)
 
@@ -147,7 +147,7 @@ async def async_setup_entry(
     hass: HomeAssistant,
     entry: YasnoMonitorConfigEntry,
 ) -> bool:
-    """Set up Yasno Monitor from a config entry."""
+    """Set up DTEK Kyiv Monitor from a config entry."""
     coordinator = YasnoMonitorCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
 
@@ -173,7 +173,7 @@ async def async_unload_entry(
     hass: HomeAssistant,
     entry: YasnoMonitorConfigEntry,
 ) -> bool:
-    """Unload a Yasno Monitor config entry."""
+    """Unload a DTEK Kyiv Monitor config entry."""
     entry.runtime_data.async_cancel_tick()
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:

@@ -1,152 +1,62 @@
-# Yasno Monitor for Home Assistant
+# DTEK Kyiv Monitor for Home Assistant
 
-![Yasno Monitor](https://raw.githubusercontent.com/Kuresha-HA/Yasno_Monitor/main/assets/social_preview.png)
+Address-based electricity outage schedules for buildings served by **DTEK Kyiv City Networks** (ДТЕК Київські електромережі).
 
-<p align="center">
-  <strong>🇬🇧 English</strong> &nbsp;|&nbsp; <a href="README.uk.md">🇺🇦 Українська</a>
-</p>
+This is a standalone test integration copied from the Yasno Monitor codebase and adapted to the DTEK Kyiv address-based schedule. It uses a separate Home Assistant domain, `dtek_kyiv_monitor`, so it can be installed and tested **alongside the original Yasno Monitor**. It does not modify the original integration or its entities.
 
-<p align="center">
-  <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS Custom"></a>
-  <a href="https://github.com/Kuresha-HA/Yasno_Monitor/releases"><img src="https://img.shields.io/github/v/release/Kuresha-HA/Yasno_Monitor" alt="Latest Release"></a>
-  <a href="https://github.com/Kuresha-HA/Yasno_Monitor/actions/workflows/validate.yml"><img src="https://github.com/Kuresha-HA/Yasno_Monitor/actions/workflows/validate.yml/badge.svg" alt="Validate Integration"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-</p>
+## Data source
 
-**Yasno Monitor** is a fast, resilient Home Assistant integration for tracking **Yasno** power outage schedules across Ukraine (Kyiv, Dnipro & regional DSOs) via the official public JSON API (`app.yasno.ua`) — **zero HTML scraping, zero CAPTCHAs, and zero bot-protection blocks**.
+The integration requests schedule data from the DTEK Kyiv website's internal Yii2 AJAX interface (`POST /ua/ajax`) using the `dtek-blackout-client` Python package. DTEK does not publish this interface as a documented public REST API; it is the same JSON interface used by the website.
 
----
+- The building is resolved by its street and house number in DTEK's address directory.
+- `fact` is used for the confirmed schedule for today and tomorrow.
+- `preset` is exposed as the weekly preliminary schedule.
+- A building can be assigned more than one DTEK supply line. The integration compares all assigned lines. It publishes a confirmed schedule only when every line has a complete, identical slot map. If line schedules differ or one is missing, the affected date is reported as unavailable/ambiguous instead of silently selecting the first line.
+- A daily schedule is accepted only when all 48 half-hour slots are present.
 
-## Why Yasno Monitor?
+The integration currently supports **Kyiv city / DTEK Kyiv City Networks (KEM)** only. It is not intended for Kyiv oblast or other DTEK regions.
 
-| Problem in Other Integrations | How Yasno Monitor Solves It |
-|---|---|
-| `ha-yasno-outages` breaks and triggers manual Repairs whenever Yasno renumbers internal `streetId` / `houseId` values | **Self-Healing Address Lookup:** stores your text address (`city / street / house`). On any HTTP `404` or scheduled re-check, it re-resolves fresh IDs and your queue automatically |
-| Reassigning a building to a new queue (e.g. `45.1 → 46.1`) spawns duplicate `..._2` entities and breaks automations | **Group-Free `unique_id`:** every entity uses `entry_id_key`. Queue changes update in-place with identical `entity_id`s, firing `yasno_monitor_group_changed` + a notification |
-| Website scrapers drop into `unavailable` every ~20 min behind anti-bot WAFs | **Anti-Flicker JSON Cache:** transient network errors never wipe sensors — the last valid schedule stays active while diagnostic `connection` reports `degraded`/`error` |
-| Slow 15-minute polling & stale slots after `XX:00` | **5-minute polling** (configurable `1–60` min) + **local `:00` wall-clock ticker** flips timers and slot states right on the minute boundary |
-| Missing helper metrics for dashboards & Telegram bots | Built-in `minutes_to_outage`, `minutes_to_connectivity`, `schedule_today` / `tomorrow`, `total_outage_today` / `tomorrow`, `group`, and `half_hours_48` arrays |
+## Installation
 
----
+After the change is merged into the repository's default branch, add this repository to HACS as a custom integration:
 
-## Installation (HACS)
+1. HACS → Integrations → menu → Custom repositories.
+2. Add `Kuresha-HA/Test` and choose the **Integration** category.
+3. Install **DTEK Kyiv Monitor** and restart Home Assistant.
+4. Add the integration from Settings → Devices & services → Add integration.
 
-> [!NOTE]
-> Installation steps & documentation are rendered right inside HACS (`render_readme: true`).
+The integration dependency `dtek-blackout-client==0.2.1` is installed automatically by Home Assistant from the manifest.
 
-### One-Click Install
+## Configuration
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Kuresha-HA&repository=Yasno_Monitor&category=integration)
+Enter the street name and house number as listed by DTEK. The setup flow validates both against DTEK's address directory and shows the supply-line identifiers assigned to the building.
 
-### Manual Installation
+For buildings with several supply lines, the integration does not assume that the first line is correct. When the lines have different schedules, confirmed schedule sensors for the affected date remain unknown and the reason is shown in diagnostics.
 
-1. Open **HACS → Integrations → ⋮ (top right menu) → Custom repositories**.
-2. Paste the repository URL:
-   ```text
-   https://github.com/Kuresha-HA/Yasno_Monitor
-   ```
-3. Select category **Integration** and click **Add**.
-4. Search for **Yasno Monitor**, click **Download**, and **restart Home Assistant**.
-5. Go to **Settings → Devices & Services → Add Integration → Yasno Monitor**.
+## Entities
 
----
+The integration retains the schedule, status, countdown, calendar, image, connection and refresh entities from the original project, but they belong to the separate `dtek_kyiv_monitor` domain and have independent entity/device registry identifiers.
 
-## Configuration & Options
+Available information includes:
 
-[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=yasno_monitor)
+- confirmed schedule for today and tomorrow;
+- weekly preliminary schedule;
+- current electricity state and next outage / restoration;
+- outage durations and 48 half-hour slot arrays;
+- rendered schedule images;
+- planned and preliminary calendar events;
+- connection diagnostics, assigned DTEK line IDs and multi-line ambiguity details.
 
-- **Address Mode (Recommended):**
-  Select **Region → Provider (DSO) → Settlement (when required, e.g. Dnipro region) → Search & pick Street → Search & pick House**.
-  Your text address is saved alongside cached IDs so Yasno Monitor self-heals on ID renumbering and automatically tracks queue changes.
-- **Queue Mode:**
-  Quick setup directly by queue number (e.g., `46.1`).
-- **Options (`Configure`):**
-  - **Schedule polling interval (`scan_interval`):** `1–60` min (default `5` min).
-  - **Address & queue verification interval (`address_check_interval`):** `1–24` hours (default `1` hour).
-  - **Preserve last schedule during emergency shutdowns (`preserve_schedule_on_emergency`):** keep showing the last planned slots as a reference while `emergency_outages` is `on` (default `true`).
-  - **Notify on queue change (`notify_group_change`):** create a Home Assistant Persistent Notification whenever your building moves to a new queue (default `true`).
-- **Reconfigure Flow:** switch between Address and Queue mode or change your address anytime without losing `entity_id`s or history.
+The legacy `group` sensor reports DTEK supply-line identifiers, not the former Yasno queue number.
 
----
+## Safety and limitations
 
-## Entities (`21` per entry)
+- This integration is experimental and should be tested before using its entities in critical automations.
+- DTEK's website interface may change without notice. If that happens, the dependency or this integration may need an update.
+- The DTEK website's `first` and `second` slot markers are represented in the existing 30-minute schedule model as definite outage markers.
+- Do not infer an individual apartment's supply line from the building-level response if DTEK lists multiple lines. The integration deliberately marks differing line schedules as ambiguous.
 
-### Sensors (`sensor.*`)
+## Development
 
-| Entity Key | Description | Example / Notes |
-|---|---|---|
-| `electricity` | Current scheduled electricity state | `normal`, `outage`, `emergency`, `no_outages`, `unknown` |
-| `group` | Active outage queue | `46.1` (attrs: `address`, `street_id`, `house_id`, `previous_group`, `address_auto_heals`) |
-| `next_planned_outage` | Next scheduled outage timestamp | ISO timestamp or `unknown` |
-| `next_connectivity` | Expected grid restoration timestamp (merges across `00:00`) | ISO timestamp or `unknown` |
-| `next_probable_outage` | Next weekly probable outage ("grey zone") | ISO timestamp or `unknown` |
-| `minutes_to_outage` | Minutes until the next planned outage (`min`) | `15` (updates locally every minute) |
-| `minutes_to_connectivity` | Minutes until expected restoration (`min`) | `150` (updates locally every minute) |
-| `status_today` | Schedule regime for today | `schedule_applies`, `no_outages`, `waiting_for_schedule`, `emergency_shutdowns`, `unknown` |
-| `status_tomorrow` | Schedule regime for tomorrow | `waiting_for_schedule`, `schedule_applies`, ... |
-| `schedule_today` | Readable slot ranges for today | `00:00–04:00, 09:00–15:00, 19:00–00:00` (attrs: `slots`, `slots_count`, `total_outage_hours`, `half_hours_48`) |
-| `schedule_tomorrow` | Readable slot ranges for tomorrow | `Очікуємо графік` or slot list |
-| `total_outage_today` | Total outage duration today (`h`) | `15.0` |
-| `total_outage_tomorrow` | Total outage duration tomorrow (`h`) | `0.0` |
-| `schedule_updated_on` | Server `updatedOn` timestamp (`diagnostic`) | ISO timestamp |
-| `connection` | Yasno API health (`diagnostic`) | `ok`, `degraded`, `error` (`consecutive_failures`, `last_error`, `last_success`, `address_auto_heals`) |
+The CI workflow runs Home Assistant's `hassfest` and HACS validation. Schedule conversion helpers are isolated in `dtek_source.py` so their slot mapping and multi-line consensus logic can be tested independently.
 
-### Binary Sensors, Calendars & Buttons
-
-| Platform | Entity Key | Description |
-|---|---|---|
-| `binary_sensor` | `power_scheduled` | `on` when power is expected, `off` during scheduled outage, `unknown` if no slots exist (e.g., emergency shutdowns without schedule) |
-| `binary_sensor` | `emergency_outages` | `on` when regional `EmergencyShutdowns` are active |
-| `calendar` | `planned_outages` | Planned outages calendar (adjacent cross-midnight slots merged) |
-| `calendar` | `probable_outages` | Weekly probable outage calendar |
-| `button` | `refresh_schedule` | Force immediate schedule refresh |
-| `button` | `recheck_address` | Force immediate text address lookup & queue check (Address mode only) |
-
----
-
-## Automation Examples
-
-### 1. Notify When Your Building Changes Queue (`yasno_monitor_group_changed`)
-
-```yaml
-automation:
-  - alias: "Yasno: Building queue changed"
-    trigger:
-      - trigger: event
-        event_type: yasno_monitor_group_changed
-    action:
-      - action: notify.telegram
-        data:
-          message: >-
-            🔄 Yasno queue updated for {{ trigger.event.data.address }}:
-            {{ trigger.event.data.old_group }} ➡️ {{ trigger.event.data.new_group }}
-```
-
-### 2. Alert 15 Minutes Before Scheduled Outage
-
-```yaml
-automation:
-  - alias: "Yasno: 15-minute outage warning"
-    trigger:
-      - trigger: numeric_state
-        entity_id: sensor.my_home_minutes_to_outage
-        below: 16
-    condition:
-      - condition: state
-        entity_id: binary_sensor.my_home_emergency_outages
-        state: "off"
-    action:
-      - action: notify.telegram
-        data:
-          message: >-
-            ⚠️ Planned outage in {{ states('sensor.my_home_minutes_to_outage') }} min
-            (expected back at {{ as_timestamp(states('sensor.my_home_next_connectivity')) | timestamp_custom('%H:%M') }}).
-```
-
----
-
-## Troubleshooting & Diagnostics
-
-- **Download Diagnostics:** **Settings → Devices & Services → Yasno Monitor → ⋮ → Download diagnostics** exports full sanitized health counters (`consecutive_failures`, `last_error`, `address_auto_heals`, `previous_group`, and live snapshot).
-- **House number matching:** In Address mode, house lookups require an exact match (so `"16"` never collides with `"16А"`).
-- **Bugs & Feature Requests:** [GitHub Issues](https://github.com/Kuresha-HA/Yasno_Monitor/issues).

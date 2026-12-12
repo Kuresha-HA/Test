@@ -1,4 +1,4 @@
-"""Base entity for Yasno Monitor."""
+"""Base entity for DTEK Kyiv Monitor."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from .i18n import tr
 
 
 class YasnoMonitorEntity(CoordinatorEntity[YasnoMonitorCoordinator]):
-    """Common base class with group-independent unique_id."""
+    """Common base class with address-stable unique IDs."""
 
     _attr_has_entity_name = True
 
@@ -34,8 +34,8 @@ class YasnoMonitorEntity(CoordinatorEntity[YasnoMonitorCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title or NAME,
-            manufacturer="YASNO",
+            manufacturer="DTEK",
             model=model,
             entry_type=DeviceEntryType.SERVICE,
-            configuration_url="https://static.yasno.ua/kyiv/outages",
+            configuration_url="https://www.dtek-kem.com.ua/ua/shutdowns",
         )
