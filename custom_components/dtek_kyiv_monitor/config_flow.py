@@ -31,6 +31,8 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
+from .address_search import filter_substring_matches, normalize_search_text
+
 from .const import (
     CONF_CITY_NAME,
     CONF_GROUP,
@@ -93,6 +95,7 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         self._line_ids: list[str] = []
         self._title = ""
         self._street_candidates: list[str] = []
+        self._house_candidates: list[str] = []
         self._house_response: HomeNumResponse | None = None
 
     @staticmethod
@@ -100,13 +103,20 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         return DtekKyivMonitorOptionsFlow()
 
-    def _client(self) -> DtekClient:
-        """Create a DTEK client with a Home Assistant-managed cookie session."""
-        session = async_create_clientsession(
+    def _create_session(self) -> aiohttp.ClientSession:
+        """Create a Home Assistant-managed session for DTEK requests."""
+        return async_create_clientsession(
             self.hass,
             cookie_jar=aiohttp.CookieJar(),
         )
-        return DtekClient(DTEK_SITE_KEY, session=session)
+
+    def _client(self) -> DtekClient:
+        """Create a DTEK client with a renewable Home Assistant session."""
+        return DtekClient(
+            DTEK_SITE_KEY,
+            session=self._create_session(),
+            session_factory=self._create_session,
+        )
 
     async def async_step_reconfigure(
         self,
@@ -123,34 +133,21 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         self,
         user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
-        """Search DTEK's official Kyiv street directory."""
+        """Search the complete DTEK Kyiv street directory by any substring."""
         errors: dict[str, str] = {}
         if user_input is not None:
             query = str(user_input["street_query"]).strip()
-            if not query:
+            if len(query) < 1:
                 errors["base"] = "street_not_found"
             else:
                 try:
-                    client = self._client()
-                    streets = await client.get_streets()
-                    names = sorted(
-                        {item.name for item in streets},
-                        key=str.casefold,
+                    streets = await self._client().get_streets()
+                    all_names = [item.name for item in streets]
+                    self._street_candidates = filter_substring_matches(
+                        all_names, query
                     )
-                    normalized_query = _normal_text(query)
-                    self._street_candidates = [
-                        name
-                        for name in names
-                        if normalized_query in _normal_text(name)
-                    ]
                     if not self._street_candidates:
                         errors["base"] = "street_not_found"
-                    elif len(self._street_candidates) == 1:
-                        self._street = self._street_candidates[0]
-                        self._house_response = await client.get_home_num(
-                            "", self._street
-                        )
-                        return await self.async_step_house()
                     else:
                         return await self.async_step_select_street()
                 except DtekClientError as err:
@@ -174,14 +171,14 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
         self,
         user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
-        """Choose the canonical street from DTEK's matching directory entries."""
+        """Select one exact official street name returned by DTEK."""
         if user_input is not None:
             self._street = str(user_input["street"])
             try:
                 self._house_response = await self._client().get_home_num(
                     "", self._street
                 )
-                return await self.async_step_house()
+                return await self.async_step_house_search()
             except DtekClientError as err:
                 _LOGGER.warning(
                     "DTEK house directory lookup failed for %s: %s",
@@ -217,19 +214,48 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
         )
 
-    async def async_step_house(
+    async def async_step_house_search(
         self,
         user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
-        """Choose a house number from the DTEK directory for the selected street."""
+        """Search house numbers on the selected DTEK street by any substring."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            query = str(user_input["house_query"]).strip()
+            houses = (
+                list(self._house_response.houses)
+                if self._house_response is not None
+                else []
+            )
+            self._house_candidates = filter_substring_matches(houses, query)
+            if not self._house_candidates:
+                errors["base"] = "house_not_found"
+            else:
+                return await self.async_step_select_house()
+
+        return self.async_show_form(
+            step_id="house_search",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("house_query"): TextSelector(),
+                }
+            ),
+            errors=errors,
+            description_placeholders={"street": self._street},
+        )
+
+    async def async_step_select_house(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Choose the exact house number from the filtered DTEK results."""
+        errors: dict[str, str] = {}
+        houses = self._house_response.houses if self._house_response else {}
+
+        if user_input is not None:
+            house_number = str(user_input["house"])
             try:
-                if self._house_response is None:
-                    self._house_response = await self._client().get_home_num(
-                        "", self._street
-                    )
-                house = _find_house(self._house_response, str(user_input["house"]))
+                house = _find_house(self._house_response, house_number)
                 if not house.group_ids:
                     errors["base"] = "house_not_scheduled"
                 else:
@@ -240,38 +266,32 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
             except ValueError as err:
                 errors["base"] = str(err)
             except DtekClientError as err:
-                _LOGGER.warning("DTEK house selection failed: %s", err)
+                _LOGGER.warning("DTEK house validation failed: %s", err)
                 errors["base"] = "cannot_connect"
 
-        houses = self._house_response.houses if self._house_response else {}
         house_options = [
             {
                 "label": (
-                    f"{number} — {', '.join(entry.group_ids)}"
-                    if entry.group_ids
+                    f"{number} — {', '.join(houses[number].group_ids)}"
+                    if houses[number].group_ids
                     else f"{number} — без призначеної лінії"
                 ),
                 "value": number,
             }
-            for number, entry in sorted(
-                houses.items(),
-                key=lambda item: normalize_house_key(item[0]),
-            )
+            for number in self._house_candidates
+            if number in houses
         ]
-        house_selector = (
-            SelectSelector(
-                SelectSelectorConfig(
-                    options=house_options,
-                    mode=SelectSelectorMode.DROPDOWN,
-                )
-            )
-            if house_options
-            else TextSelector()
-        )
         return self.async_show_form(
-            step_id="house",
+            step_id="select_house",
             data_schema=vol.Schema(
-                {vol.Required("house"): house_selector}
+                {
+                    vol.Required("house"): SelectSelector(
+                        SelectSelectorConfig(
+                            options=house_options,
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
             ),
             errors=errors,
             description_placeholders={"street": self._street},
@@ -322,7 +342,7 @@ class DtekKyivMonitorConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_GROUP: "DTEK",
         }
         unique_id = (
-            f"kem_{_normal_text(self._street)}_{_normal_text(self._house)}"
+            f"kem_{normalize_search_text(self._street)}_{normalize_search_text(self._house)}"
         )
         unique_id = re.sub(r"\s+", "_", unique_id)
 
