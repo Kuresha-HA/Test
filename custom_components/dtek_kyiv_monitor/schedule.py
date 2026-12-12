@@ -159,6 +159,29 @@ def _merge_adjacent_events(events: list[OutageEvent]) -> list[OutageEvent]:
     return merged
 
 
+def _merge_adjacent_slots(slots: list[OutageSlot]) -> list[OutageSlot]:
+    """Merge contiguous intervals of the same type into one continuous range."""
+    if not slots:
+        return []
+
+    ordered = sorted(slots, key=lambda slot: (slot.start_min, slot.end_min))
+    merged: list[OutageSlot] = [ordered[0]]
+    for slot in ordered[1:]:
+        previous = merged[-1]
+        if (
+            previous.slot_type == slot.slot_type
+            and previous.end_min == slot.start_min
+        ):
+            merged[-1] = OutageSlot(
+                start_min=previous.start_min,
+                end_min=slot.end_min,
+                slot_type=previous.slot_type,
+            )
+        else:
+            merged.append(slot)
+    return merged
+
+
 def _build_day_summary(
     day_data: dict[str, Any] | None,
     day_status: str,
@@ -170,8 +193,15 @@ def _build_day_summary(
 
     slots = _parse_slots(day_data.get("slots"))
     definite = [s for s in slots if s.slot_type == EVENT_DEFINITE]
-    total_hours = round(sum(max(0, s.end_min - s.start_min) for s in definite) / 60.0, 1)
-    formatted = [f"{_fmt_min(s.start_min)}–{_fmt_min(s.end_min)}" for s in definite]
+    total_hours = round(
+        sum(max(0, s.end_min - s.start_min) for s in definite) / 60.0,
+        1,
+    )
+    merged_definite = _merge_adjacent_slots(definite)
+    formatted = [
+        f"{_fmt_min(s.start_min)}–{_fmt_min(s.end_min)}"
+        for s in merged_definite
+    ]
     half_hours = _slots_to_half_hours(slots)
 
     if day_status == STATE_STATUS_EMERGENCY_SHUTDOWNS and not definite:
