@@ -2,10 +2,10 @@
   "config": {
     "step": {
       "user": {
-        "title": "Add DTEK Kyiv Monitor",
-        "description": "Enter any part of a street name. Submit the search to see all matching official DTEK street names.",
+        "title": "Select DTEK street",
+        "description": "Start typing any part of the street name. The searchable list contains the complete official Kyiv DTEK street directory.",
         "data": {
-          "street_query": "Part of street name"
+          "street": "Street"
         }
       },
       "confirm": {
@@ -15,36 +15,26 @@
           "title": "Integration name"
         }
       },
-      "select_street": {
-        "title": "Choose DTEK street",
-        "description": "Select the exact official street name returned by DTEK.",
+      "house": {
+        "title": "Select house number",
+        "description": "Street: {street}. Start typing any part of the house number. The searchable list contains the complete house directory for this street.",
         "data": {
-          "street": "Matching streets"
-        }
-      },
-      "house_search": {
-        "title": "Search house number",
-        "description": "Selected street: {street}. Enter any part of the house number (for example 1 to find 1, 11, 16, 1/2, etc.).",
-        "data": {
-          "house_query": "Part of house number"
-        }
-      },
-      "select_house": {
-        "title": "Choose house number",
-        "description": "Selected street: {street}. Select the exact house number from DTEK's results.",
-        "data": {
-          "house": "Matching house numbers"
+          "house": "House number"
         }
       }
     },
     "error": {
-      "cannot_connect": "Could not connect to the DTEK Kyiv schedule service.",
+      "cannot_connect": "Could not connect to the DTEK Kyiv address directory. Check the Home Assistant log for details.",
       "invalid_address": "Enter both a street name and a house number.",
       "street_not_found": "No DTEK streets match this part of the name. Try another part.",
       "street_ambiguous": "Several DTEK streets match this name. Enter the full official street name.",
       "house_not_found": "No DTEK house numbers on this street match this part. Try another part.",
       "house_ambiguous": "House number matches more than one DTEK entry. Use the exact spelling.",
-      "house_not_scheduled": "The address was found, but DTEK has not assigned it an outage line."
+      "house_not_scheduled": "The address was found, but DTEK has not assigned it an outage line.",
+      "invalid_street": "Select a street from the DTEK list.",
+      "no_streets": "DTEK returned an empty street directory.",
+      "invalid_house": "Select a house number from the DTEK list.",
+      "no_houses": "DTEK returned no house numbers for this street."
     },
     "abort": {
       "already_configured": "This DTEK address is already configured."
