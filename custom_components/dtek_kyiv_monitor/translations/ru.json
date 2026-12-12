@@ -37,7 +37,7 @@
       "no_houses": "В справочнике ДТЭК для этой улицы нет номеров домов."
     },
     "abort": {
-      "already_configured": "This DTEK address is already configured."
+      "already_configured": "Этот адрес ДТЭК уже добавлен."
     }
   },
   "selector": {
