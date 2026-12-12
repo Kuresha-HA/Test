@@ -39,6 +39,7 @@ _PREFERRED_TARGETS = ("chrome136", "chrome131", "chrome124", "chrome120")
 _IMPERSONATE_FALLBACK = "chrome120"
 _PAGE_RETRY_DELAYS = (0.0, 2.0, 8.0)
 _RETRY_JITTER = 0.5
+_SCHEDULE_PARTS = ("fact", "preset")
 _CSRF_META = re.compile(
     r"<meta\b[^>]*(?:name=['\"]csrf-token['\"]|csrf-token)[^>]*>",
     re.IGNORECASE,
@@ -231,6 +232,21 @@ class DtekKyivClient:
         self._schedule_data = None
         self._schedule_dirty = False
 
+    def _store_page_schedule(self, html: str) -> None:
+        """Cache the same embedded fact/preset objects used by DTEK's webpage."""
+        schedule = _parse_schedule_from_html(html)
+        if schedule:
+            self._schedule_data = schedule
+            self._schedule_dirty = True
+            _LOGGER.debug(
+                "Parsed DTEK page schedule blocks: %s",
+                ", ".join(sorted(schedule)),
+            )
+        else:
+            _LOGGER.debug(
+                "DTEK page has a valid session but no embedded DisconSchedule blocks"
+            )
+
     async def _refresh_page_session(self) -> None:
         """Load DTEK's shutdowns page, retaining WAF cookies between retries."""
         session = await self._get_session()
@@ -274,18 +290,7 @@ class DtekKyivClient:
                 token = _csrf_from_html(last_text)
                 if token:
                     self._csrf = token
-                    schedule = _parse_schedule_from_html(last_text)
-                    if schedule:
-                        self._schedule_data = schedule
-                        self._schedule_dirty = True
-                        _LOGGER.debug(
-                            "Parsed DTEK page schedule blocks: %s",
-                            ", ".join(sorted(schedule)),
-                        )
-                    else:
-                        _LOGGER.debug(
-                            "DTEK page has a valid session but no embedded DisconSchedule blocks"
-                        )
+                    self._store_page_schedule(last_text)
                     return
 
                 # Some Yii2 builds expose the token only through the signed cookie.
@@ -296,6 +301,7 @@ class DtekKyivClient:
                         match = re.search(r'i:1;s:\d+:"([^"]+)"', unquote(str(value)))
                         if match:
                             self._csrf = match.group(1)
+                            self._store_page_schedule(last_text)
                             return
 
                 raise DtekTransportError(
