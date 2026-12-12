@@ -37,6 +37,9 @@ def _load_module(module_name: str):
 
 
 _load_module("const")
+_load_module("i18n")
+_load_module("models")
+schedule = _load_module("schedule")
 dtek_source = _load_module("dtek_source")
 
 consensus_slot_map = dtek_source.consensus_slot_map
@@ -161,3 +164,77 @@ def test_dtek_client_stub_fact_and_preset_use_24_cell_schedule_contract() -> Non
         assert len(dtek_slots_to_schedule_slots(preset_normalized)) == 24
 
     asyncio.run(run())
+
+
+
+def test_day_summary_merges_adjacent_definite_outages_into_continuous_ranges() -> None:
+    slots = [
+        (90, 120), (120, 180), (180, 240), (240, 300), (300, 330),
+        (630, 660), (660, 720), (720, 780), (780, 840), (840, 900),
+        (900, 960), (960, 1020),
+        (1230, 1260), (1260, 1320), (1320, 1380), (1380, 1440),
+    ]
+    day_data = {
+        "date": "2026-12-12",
+        "slots": [
+            {"start": start, "end": end, "type": "Definite"}
+            for start, end in slots
+        ],
+    }
+
+    text, formatted, total_hours, half_hours = schedule._build_day_summary(
+        day_data,
+        "schedule_applies",
+        "ru",
+    )
+
+    expected = [
+        "01:30–05:30",
+        "10:30–17:00",
+        "20:30–00:00",
+    ]
+    assert formatted == expected
+    assert text == ", ".join(expected)
+    assert total_hours == 14.0
+    assert len(half_hours) == 48
+
+
+def test_day_summary_does_not_merge_across_power_or_possible_outage_gaps() -> None:
+    day_data = {
+        "date": "2026-12-12",
+        "slots": [
+            {"start": 600, "end": 630, "type": "Definite"},
+            {"start": 630, "end": 660, "type": "Possible"},
+            {"start": 660, "end": 690, "type": "Definite"},
+            {"start": 720, "end": 750, "type": "Definite"},
+        ],
+    }
+
+    _, formatted, total_hours, _ = schedule._build_day_summary(
+        day_data,
+        "schedule_applies",
+        "ru",
+    )
+
+    assert formatted == ["10:00–10:30", "11:00–11:30", "12:00–12:30"]
+    assert total_hours == 1.5
+
+
+def test_day_summary_merges_only_exactly_adjacent_slots_of_same_type() -> None:
+    day_data = {
+        "date": "2026-12-12",
+        "slots": [
+            {"start": 60, "end": 90, "type": "Definite"},
+            {"start": 90, "end": 120, "type": "Definite"},
+            {"start": 120, "end": 150, "type": "Possible"},
+            {"start": 150, "end": 180, "type": "Definite"},
+        ],
+    }
+
+    _, formatted, _, _ = schedule._build_day_summary(
+        day_data,
+        "schedule_applies",
+        "ru",
+    )
+
+    assert formatted == ["01:00–02:00", "02:30–03:00"]
