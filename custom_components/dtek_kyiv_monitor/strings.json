@@ -1,0 +1,159 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add DTEK Kyiv Monitor",
+        "description": "Enter the street and building number as listed in the DTEK Kyiv address directory.",
+        "data": {
+          "street": "Street name",
+          "house": "House number"
+        }
+      },
+      "confirm": {
+        "title": "Confirm DTEK address",
+        "description": "Address: {address}\nDTEK line identifiers: {lines}\n{line_note}",
+        "data": {
+          "title": "Integration name"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the DTEK Kyiv schedule service.",
+      "invalid_address": "Enter both a street name and a house number.",
+      "street_not_found": "Street not found in the DTEK address directory. Use its official spelling.",
+      "street_ambiguous": "Several DTEK streets match this name. Enter the full official street name.",
+      "house_not_found": "House number not found on this DTEK street.",
+      "house_ambiguous": "House number matches more than one DTEK entry. Use the exact spelling.",
+      "house_not_scheduled": "The address was found, but DTEK has not assigned it an outage line."
+    },
+    "abort": {
+      "already_configured": "This DTEK address is already configured."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "address": "By address (recommended — auto-heals IDs and queue)",
+        "group": "By queue number (e.g. 46.1)"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "DTEK Kyiv Monitor options",
+        "data": {
+          "scan_interval": "Schedule polling interval (minutes)",
+          "preserve_schedule_on_emergency": "Keep the last known schedule during emergency shutdowns"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "electricity": {
+        "name": "Scheduled electricity state",
+        "state": {
+          "normal": "Power ON (Scheduled)",
+          "outage": "Outage (Scheduled)",
+          "emergency": "Emergency shutdowns",
+          "no_outages": "No outages",
+          "unknown": "Unknown"
+        }
+      },
+      "group": {
+        "name": "DTEK supply lines"
+      },
+      "next_planned_outage": {
+        "name": "Next planned outage"
+      },
+      "next_connectivity": {
+        "name": "Expected restoration"
+      },
+      "next_probable_outage": {
+        "name": "Next probable outage (grey zone)"
+      },
+      "minutes_to_outage": {
+        "name": "Minutes to outage"
+      },
+      "minutes_to_connectivity": {
+        "name": "Minutes to restoration"
+      },
+      "status_today": {
+        "name": "Schedule status today",
+        "state": {
+          "schedule_applies": "Schedule applies",
+          "no_outages": "No outages",
+          "waiting_for_schedule": "Waiting for schedule",
+          "emergency_shutdowns": "Emergency shutdowns",
+          "unknown": "Unknown"
+        }
+      },
+      "status_tomorrow": {
+        "name": "Schedule status tomorrow",
+        "state": {
+          "schedule_applies": "Schedule applies",
+          "no_outages": "No outages",
+          "waiting_for_schedule": "Waiting for schedule",
+          "emergency_shutdowns": "Emergency shutdowns",
+          "unknown": "Unknown"
+        }
+      },
+      "schedule_today": {
+        "name": "Outage schedule today"
+      },
+      "schedule_tomorrow": {
+        "name": "Outage schedule tomorrow"
+      },
+      "total_outage_today": {
+        "name": "Outage duration today"
+      },
+      "total_outage_tomorrow": {
+        "name": "Outage duration tomorrow"
+      },
+      "schedule_updated_on": {
+        "name": "Last schedule update"
+      },
+      "connection": {
+        "name": "DTEK Kyiv connection",
+        "state": {
+          "ok": "OK",
+          "degraded": "Degraded (using cache)",
+          "error": "Error (using cache)"
+        }
+      }
+    },
+    "binary_sensor": {
+      "power_scheduled": {
+        "name": "Scheduled power available"
+      },
+      "emergency_outages": {
+        "name": "Emergency outages"
+      }
+    },
+    "calendar": {
+      "planned_outages": {
+        "name": "Planned outages calendar"
+      },
+      "probable_outages": {
+        "name": "Probable outages calendar (grey zone)"
+      }
+    },
+    "button": {
+      "refresh_schedule": {
+        "name": "Refresh schedule now"
+      },
+      "recheck_address": {
+        "name": "Recheck DTEK address and line assignment"
+      }
+    },
+    "image": {
+      "schedule_today_image": {
+        "name": "Schedule image today"
+      },
+      "schedule_tomorrow_image": {
+        "name": "Schedule image tomorrow"
+      }
+    }
+  }
+}

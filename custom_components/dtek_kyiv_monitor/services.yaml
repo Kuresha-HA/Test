@@ -1,0 +1,29 @@
+export_schedule_image:
+  name: Export schedule image
+  description: Render the Ukrainian PNG outage schedule card (today or tomorrow) into an allowed Home Assistant directory such as /media or /config/www.
+  fields:
+    day:
+      name: Day
+      description: Schedule day to render ("today" or "tomorrow").
+      required: false
+      default: today
+      selector:
+        select:
+          options:
+            - label: Today
+              value: today
+            - label: Tomorrow
+              value: tomorrow
+    path:
+      name: Output path
+      description: Target PNG path inside /media or /config/www. Defaults to /media/yasno_schedule_{day}.png.
+      required: false
+      example: /media/yasno_schedule_today.png
+      selector:
+        text:
+    entry_id:
+      name: Config entry ID
+      description: Optional Yasno Monitor config_entry_id (defaults to the first loaded entry).
+      required: false
+      selector:
+        text:
