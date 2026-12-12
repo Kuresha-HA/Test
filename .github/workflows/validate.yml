@@ -33,4 +33,4 @@ jobs:
       - name: Install test runner
         run: python -m pip install --upgrade pytest
       - name: Test DTEK slot conversion and line consensus
-        run: python -m pytest -q tests/test_dtek_source.py
+        run: python -m pytest -q tests/
